@@ -1,0 +1,50 @@
+/* Galileo: overlay sketch, wager slip, pinned note, evidence + sceptic screens */
+
+.chiprow{display:flex;justify-content:center;align-items:center;min-height:38px;padding:8px 16px 0;flex:0 0 auto;}
+.chip{background:transparent;border:1px solid rgba(201,162,75,.45);color:var(--gold-2);font:400 11.5px/1 var(--sans);letter-spacing:.08em;padding:8px 14px;border-radius:20px;cursor:pointer;transition:.2s var(--ease);}
+.chip.on{background:rgba(201,162,75,.18);}
+.chip.pulse{animation:chipp 1.4s ease-in-out infinite;}
+@keyframes chipp{50%{box-shadow:0 0 0 7px rgba(201,162,75,.13);}}
+
+.ghost{position:absolute;inset:0;pointer-events:none;}
+.gmark{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:1px dashed rgba(226,192,122,.9);animation:fadein .4s var(--ease);}
+.gmark:after{content:"";position:absolute;left:50%;top:100%;width:1px;height:14px;background:rgba(226,192,122,.4);}
+.glabel{position:absolute;right:10px;bottom:10px;font:400 10px/1 var(--lat);letter-spacing:.12em;color:rgba(226,192,122,.8);}
+.rail .gdot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:1px dashed rgba(226,192,122,.7);}
+.moon.slow{transition:opacity 3.6s ease-in;}
+
+.note{position:absolute;left:10px;bottom:10px;max-width:66%;background:#efe4cc;color:#241f17;padding:8px 11px 9px;transform:rotate(-2deg);box-shadow:0 8px 20px rgba(0,0,0,.55);font-family:var(--serif);font-size:13px;line-height:1.55;pointer-events:none;z-index:3;}
+.note small{display:block;font:400 9px/1.4 var(--sans);color:#6d6455;letter-spacing:.1em;margin-bottom:3px;}
+.note .w{display:inline-block;border:1px solid rgba(172,66,48,.75);border-radius:44% 56% 50% 50%/60% 48% 52% 40%;padding:1px 8px;transition:.6s;}
+.note em{display:block;font-style:normal;color:var(--verm);max-height:0;opacity:0;overflow:hidden;transition:opacity .9s,max-height .5s,margin .5s;}
+.note.done em{opacity:1;max-height:40px;margin-top:5px;}
+.note.done.r-one .w{text-decoration:line-through;text-decoration-color:var(--verm);border-color:rgba(172,66,48,.25);color:#6d6455;}
+.note.done.r-back .w{background:rgba(201,162,75,.3);}
+
+.slip{position:absolute;left:0;right:0;bottom:0;z-index:20;background:var(--paper);color:var(--ink);padding:18px 20px 18px;transform:translateY(104%);transition:transform .4s var(--ease);box-shadow:0 -24px 60px rgba(0,0,0,.65);}
+.slip.on{transform:none;}
+.slip h3{font-family:var(--serif);font-weight:400;font-size:19px;letter-spacing:.06em;margin:8px 0 4px;}
+.slip p{font-size:12.5px;line-height:1.6;color:var(--ink-3);margin:0 0 12px;}
+.slip .opt b{font-size:15px;}
+.slip .opt.sel{border-color:var(--verm);border-radius:28px;background:rgba(172,66,48,.05);}
+.slip .btn{margin-top:6px;}
+
+.skrow{display:flex;align-items:center;width:100%;}
+.skrow span{flex:0 0 56px;font:400 10px/1 var(--lat);color:var(--ink-3);text-align:left;letter-spacing:.04em;}
+.skrow svg{flex:1;min-width:0;height:auto;display:block;}
+.plotrows{margin:4px 0 10px;}
+.plotrows .skrow{padding:1px 0;}
+.evlist{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;}
+.evcard{appearance:none;display:block;width:100%;background:transparent;border:1px solid rgba(25,23,19,.16);padding:5px 10px;cursor:pointer;color:var(--ink);border-radius:1px;transition:.18s var(--ease);}
+.evcard.sel{border-color:var(--verm);background:rgba(172,66,48,.06);box-shadow:inset 3px 0 0 var(--verm);}
+.lead2{font-family:var(--serif);font-size:16px;line-height:1.7;margin:0 0 4px;}
+.sub2{font-size:12px;line-height:1.6;color:var(--ink-3);margin:0 0 12px;}
+.pair{position:relative;border:1px solid rgba(25,23,19,.18);padding:6px 10px;margin-bottom:14px;background:rgba(255,255,255,.18);}
+.pair:after{content:"";position:absolute;top:6px;bottom:6px;left:calc(66px + (100% - 76px) / 2);border-left:1px dashed rgba(172,66,48,.55);}
+.say{font-family:var(--serif);font-size:15.5px;line-height:1.75;margin:0 0 14px;padding-left:12px;border-left:2px solid var(--ink);}
+.say small{display:block;font:400 9.5px/1.6 var(--lat);letter-spacing:.22em;color:var(--ink-3);text-transform:uppercase;}
+.argbox{border-top:1px solid rgba(25,23,19,.14);border-bottom:1px solid rgba(25,23,19,.14);margin:14px 0;padding:12px 0 6px;}
+.argbox h4{margin:0 0 8px;font:400 10px/1 var(--lat);letter-spacing:.22em;color:var(--ink-3);text-transform:uppercase;}
+.argbox dl{margin:0;}
+.argbox dt{font-size:10.5px;color:var(--ink-3);letter-spacing:.06em;}
+.argbox dd{margin:1px 0 9px;font-family:var(--serif);font-size:14.5px;line-height:1.6;color:var(--ink);}
