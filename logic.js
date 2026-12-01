@@ -4,6 +4,9 @@
 
 export const meta = { minPlayers: 1, maxPlayers: 1, tickRate: 30, serverTick: true };
 
+// Stable episode ids. The daily question rotates across these, in this order.
+export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng'];
+
 export const config = {
   timeLimit: 1800,            // ticks before an idle session closes (60 s at 30 tps)
   wagerNight: 4,              // index of the night after which the player circles a guess
@@ -40,9 +43,11 @@ export function dayNumber(dateStr) {
   return Math.max(1, Math.floor((t - base) / 86400000) + 1);
 }
 
+// Same day always gives the same episode; the cycle is the full episode list, not a
+// hard-coded pair, so a new episode joins the rotation by being added to EPISODE_IDS.
 export function dailyCode(dateStr) {
   const n = dayNumber(dateStr);
-  return { n, episode: n % 2 === 0 ? 'galileo' : 'hokusai' };
+  return { n, episode: EPISODE_IDS[(n - 1) % EPISODE_IDS.length] };
 }
 
 // ---------- deterministic session ----------
@@ -56,6 +61,7 @@ export function setup(ctx, players) {
     episode: null, screen: 'home', night: 0, aimed: false, tapped: [], records,
     wager: null, claim: null, evidence: [], answer: null,
     hoku: { carve: null, blue: null, reg: null, press: null },
+    zhang: { align: null, records: [], dir: null, submit: null },
     phase: 'playing', result: null, score: 0, tick: ctx.tick, startTick: ctx.tick,
   };
 }
@@ -64,16 +70,16 @@ export function validateAction(state, playerId, action, ctx) {
   if (!action || typeof action !== 'object' || !state.players[playerId]) return false;
   if (action.type === 'restart') return !!state.result;
   if (state.result) return false;
-  const g = state.episode === 'galileo', h = state.episode === 'hokusai', sc = state.screen;
+  const g = state.episode === 'galileo', h = state.episode === 'hokusai', z = state.episode === 'zhangheng';
+  const sc = state.screen;
   switch (action.type) {
-    case 'begin': return action.episode === 'galileo' || action.episode === 'hokusai';
+    case 'begin': return EPISODE_IDS.includes(action.episode);
     case 'aim': return g && sc === 'galileo' && !state.aimed;
     case 'tap': return g && sc === 'galileo' && state.aimed;
     case 'record': {
       if (!(g && sc === 'galileo')) return false;
       const n = GALILEO_NIGHTS[state.night];
       if (n.cloudy) return true;
-      // the last night cannot be closed on a single point: the second one is the reveal
       return state.tapped.length >= (state.night === GALILEO_NIGHTS.length - 1 ? 2 : 1);
     }
     case 'wager': return g && sc === 'wager' && WAGERS.includes(action.choice);
@@ -86,6 +92,11 @@ export function validateAction(state, playerId, action, ctx) {
     case 'carve': return h && sc === 'carve';
     case 'press': return h && sc === 'press';
     case 'pull': return h && sc === 'pull';
+    case 'level': return z && sc === 'level' && Number.isFinite(action.align);
+    case 'disturb': return z && sc === 'disturb' && (action.choice === 'record' || action.choice === 'ignore');
+    case 'find': return z && sc === 'find' && Number.isInteger(action.dragon) && action.dragon >= 0 && action.dragon < 8;
+    case 'direction': return z && sc === 'report' && Number.isInteger(action.direction) && action.direction >= 0 && action.direction < 8;
+    case 'report': return z && sc === 'report' && typeof action.submit === 'boolean';
     default: return false;
   }
 }
@@ -107,7 +118,7 @@ export function applyAction(state, playerId, action, ctx) {
     case 'restart': return setup(ctx, [playerId]);
     case 'begin':
       state.episode = action.episode;
-      state.screen = action.episode === 'galileo' ? 'galileo' : 'register';
+      state.screen = action.episode === 'galileo' ? 'galileo' : action.episode === 'hokusai' ? 'register' : 'level';
       break;
     case 'aim': state.aimed = true; break;
     case 'tap':
@@ -132,6 +143,24 @@ export function applyAction(state, playerId, action, ctx) {
     case 'press': state.hoku.press = action.coverage; state.screen = 'pull'; break;
     case 'pull':
       state.score = scoreHokusai(state.hoku).value;
+      state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
+      break;
+    case 'level':
+      state.zhang.align = action.align;
+      state.screen = 'disturb';
+      break;
+    case 'disturb':
+      state.zhang.records.push(action.choice);
+      state.screen = state.zhang.records.length >= 3 ? 'find' : 'disturb';
+      break;
+    case 'find': state.screen = 'report'; state.zhang.dir = null; break;
+    case 'direction': state.zhang.dir = action.direction; break;
+    case 'report':
+      state.zhang.submit = action.submit;
+      state.score = Math.round((state.zhang.align || 0) * 40
+        + (state.zhang.records.filter(r => r === 'ignore').length / 3) * 20
+        + (state.zhang.dir === 7 ? 25 : 0)
+        + (action.submit ? 15 : 0));
       state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
       break;
     default: break;
@@ -161,6 +190,13 @@ export function pilot(state) {
     if (state.screen === 'answer') return { type: 'answer', choice: 'a1' };
     return null;
   }
+  if (state.episode === 'zhangheng') {
+    if (state.screen === 'level') return { type: 'level', align: 1 };
+    if (state.screen === 'disturb') return { type: 'disturb', choice: 'ignore' };
+    if (state.screen === 'find') return { type: 'find', dragon: 7 };
+    if (state.screen === 'report') return { type: state.zhang.dir == null ? 'direction' : 'report', direction: 7, submit: true };
+    return null;
+  }
   if (state.screen === 'register') return { type: 'register', offset: 0 };
   if (state.screen === 'blue') return { type: 'blue', value: 'bero' };
   if (state.screen === 'carve') return { type: 'carve', value: 'claw' };
@@ -183,5 +219,5 @@ export function referenceRoute() {
 }
 
 export function summarize(state) {
-  return { phase: state.result || state.phase, screen: state.screen, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, score: state.score, tick: state.tick };
+  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, score: state.score, tick: state.tick };
 }

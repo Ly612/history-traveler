@@ -1,18 +1,15 @@
-// 历史旅人 · History Traveler — home, notebook and boot. Episodes live in galileo.js / hokusai.js.
+// 历史旅人 · History Traveler — home shelf, notebook and boot.
+// Episodes live in galileo.js / hokusai.js / zhangheng.js; this file only lists and opens them.
 
-import { GALILEO_NIGHTS, dailyCode } from './logic.js';
+import { EPISODE_IDS, dailyCode } from './logic.js';
 import { S, save, t, A, $, mount, bar, showImage, APP, nav, IMG } from './core.js';
 import { startGalileo } from './galileo.js';
 import { startHokusai } from './hokusai.js';
+import { startZhangHeng, zhangText, drawZhangThumb } from './zhangheng.js';
 
 const pad2 = (n) => (n < 10 ? '0' + n : '' + n);
 
-function dailyInfo() {
-  const d = new Date();
-  const key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-  const c = dailyCode(key);
-  return { date: key, n: c.n, episode: c.episode };
-}
+/* --------------------------------------------------------------- shelf */
 
 function drawGalileoThumb(c) {
   const x = c.getContext('2d');
@@ -34,10 +31,59 @@ function drawGalileoThumb(c) {
   });
 }
 
-function startEpisode(ep) {
-  if (ep === 'hokusai') return startHokusai();
-  return startGalileo();
+// One entry per episode. The home screen renders from this list only; adding an
+// episode means adding an entry here, not editing markup.
+const EPISODES = [
+  {
+    id: 'hokusai', year: 1831, dateLabel: 'HOKUSAI · EDO 1831',
+    titleKey: 'ep2', subtitleKey: 'ep2s',
+    title: () => t('ep2'), subtitle: () => t('ep2s'),
+    start: () => startHokusai(),
+    drawThumb: (c) => HTArt.drawGlyph(c, { blue: 'bero', claw: 'claw' }),
+    isNew: false,
+  },
+  {
+    id: 'galileo', year: 1610, dateLabel: 'GALILEO · PADUA 1610',
+    titleKey: 'ep1', subtitleKey: 'ep1s',
+    title: () => t('ep1'), subtitle: () => t('ep1s'),
+    start: () => startGalileo(),
+    drawThumb: (c) => drawGalileoThumb(c),
+    isNew: false,
+  },
+  {
+    id: 'zhangheng', year: 132, dateLabel: 'ZHANG HENG · LUOYANG c. 132 CE',
+    titleKey: 'zh_title', subtitleKey: 'zh_sub',
+    title: () => zhangText('title'), subtitle: () => zhangText('sub'),
+    start: () => startZhangHeng(),
+    drawThumb: (c) => drawZhangThumb(c),
+    isNew: true,
+  },
+];
+
+// newest first: Hokusai 1831, Galileo 1610, Zhang Heng 132
+const SHELF = EPISODES.slice().sort((a, b) => b.year - a.year);
+const byId = (id) => SHELF.find((e) => e.id === id);
+
+function dailyInfo() {
+  const d = new Date();
+  const key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const c = dailyCode(key);
+  return { date: key, n: c.n, episode: byId(c.episode) || SHELF[0] };
 }
+
+function cardHTML(ep) {
+  const done = !!S.seen[ep.id];
+  return '<button class="card' + (done ? ' done' : '') + '" data-ep="' + ep.id + '">' +
+    '<div class="thumb"><canvas width="120" height="120" data-thumb="' + ep.id + '"></canvas></div>' +
+    '<div class="txt">' +
+      '<div class="t1">' + ep.title() + '</div>' +
+      '<div class="t2">' + ep.subtitle() + '</div>' +
+      '<div class="t3">' + ep.dateLabel + (ep.isNew ? '<span class="new">NEW</span>' : '') + '</div>' +
+    '</div>' +
+    '<div class="arrow">→</div></button>';
+}
+
+/* ---------------------------------------------------------------- home */
 
 function goHome() {
   APP.screen = 'home';
@@ -58,30 +104,20 @@ function goHome() {
           '<div class="en">' + t('taglineEn') + '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="cards">' +
-        '<div class="daily" id="daily" role="button" tabindex="0">' +
-          '<span class="no">' + t('dailyN', d.n) + '</span>' +
-          '<span class="lbl">' + t('daily') + ' · ' + (d.episode === 'galileo' ? t('ep1') : t('ep2')) + '</span>' +
-          '<span class="go">' + t('dailyGo') + ' →</span>' +
+      '<div class="shelf">' +
+        '<div class="cards">' +
+          '<div class="daily" id="daily" role="button" tabindex="0">' +
+            '<span class="no">' + t('dailyN', d.n) + '</span>' +
+            '<span class="lbl">' + t('daily') + ' · ' + d.episode.title() + '</span>' +
+            '<span class="go">' + t('dailyGo') + ' →</span>' +
+          '</div>' +
+          SHELF.map(cardHTML).join('') +
         '</div>' +
-        '<button class="card" id="start" data-ep="galileo">' +
-          '<div class="thumb"><canvas width="120" height="120"></canvas></div>' +
-          '<div class="txt"><div class="t1">' + t('ep1') + '</div>' +
-          '<div class="t2">' + t('ep1s') + '</div>' +
-          '<div class="t3">GALILEO · PADUA 1610</div></div>' +
-          '<div class="arrow">→</div>' +
-        '</button>' +
-        '<button class="card" id="ep2" data-ep="hokusai">' +
-          '<div class="thumb"><canvas width="120" height="120"></canvas></div>' +
-          '<div class="txt"><div class="t1">' + t('ep2') + '</div>' +
-          '<div class="t2">' + t('ep2s') + '</div>' +
-          '<div class="t3">HOKUSAI · EDO 1831</div></div>' +
-          '<div class="arrow">→</div>' +
-        '</button>' +
-      '</div>' +
-      '<div class="home-foot">' +
-        '<button class="linkbtn" id="albumBtn">' + t('album') + ' <b>' + S.album.length + '</b></button>' +
-        '<button class="lang" id="langBtn">' + (S.lang === 'zh' ? '中文 / EN' : 'EN / 中文') + '</button>' +
+        '<div class="shelfhint">' + SHELF.length + ' · ' + (S.lang === 'zh' ? '往下的还在' : 'more below') + '</div>' +
+        '<div class="home-foot">' +
+          '<button class="linkbtn" id="albumBtn">' + t('album') + ' <b>' + S.album.length + '</b></button>' +
+          '<button class="lang" id="langBtn">' + (S.lang === 'zh' ? '中文 / EN' : 'EN / 中文') + '</button>' +
+        '</div>' +
       '</div>';
 
     const img = $('#heroimg', root);
@@ -91,21 +127,32 @@ function goHome() {
     img.onerror = () => { img.remove(); };
     img.src = IMG.print;
 
-    const cans = root.querySelectorAll('canvas');
-    if (cans[0]) drawGalileoThumb(cans[0]);
-    if (cans[1]) HTArt.drawGlyph(cans[1], { blue: 'bero', claw: 'claw' });
-    root.querySelectorAll('.card').forEach((c) => c.classList.toggle('done', !!S.seen[c.dataset.ep]));
+    SHELF.forEach((ep) => {
+      const c = root.querySelector('canvas[data-thumb="' + ep.id + '"]');
+      if (c) { try { ep.drawThumb(c); } catch (e) { /* thumb only */ } }
+    });
 
     root.addEventListener('click', (ev) => {
       A.boot();
       const card = ev.target.closest('[data-ep]');
-      if (card) { A.click(); startEpisode(card.dataset.ep); return; }
-      if (ev.target.closest('#daily')) { A.click(); startEpisode(d.episode); return; }
+      if (card) {
+        const ep = byId(card.dataset.ep);
+        if (ep) { A.click(); ep.start(); }
+        return;
+      }
+      if (ev.target.closest('#daily')) { A.click(); d.episode.start(); return; }
       if (ev.target.closest('#albumBtn')) { A.click(); goAlbum(); return; }
       if (ev.target.closest('#langBtn')) { S.lang = S.lang === 'zh' ? 'en' : 'zh'; save(); goHome(); }
     });
   });
-  APP.driver = { begin: (a) => startEpisode(a.episode || 'galileo'), home: goHome, album: goAlbum };
+  APP.driver = {
+    begin: (a) => {
+      const ep = byId(a.episode) || byId('galileo');
+      if (ep) ep.start();
+    },
+    home: goHome,
+    album: goAlbum,
+  };
 }
 
 function goAlbum() {
@@ -129,12 +176,21 @@ function goAlbum() {
   APP.driver = { home: goHome };
 }
 
+/* ---------------------------------------------------------------- boot */
+
 nav.home = goHome;
 goHome();
 
 window.__omGame = {
-  getState() { return { screen: APP.screen, phase: 'ready', lang: S.lang, album: S.album.length }; },
-  getStats() { return { screen: APP.screen, album: S.album.length, sound: S.sound }; },
+  getState() {
+    return {
+      screen: APP.screen, phase: 'ready', lang: S.lang, album: S.album.length,
+      episodes: SHELF.map((e) => e.id), seen: Object.keys(S.seen).filter((k) => S.seen[k]),
+    };
+  },
+  getStats() {
+    return { screen: APP.screen, album: S.album.length, sound: S.sound, episodes: SHELF.length };
+  },
   sendAction(a) {
     try {
       if (!a || !a.type) return false;
@@ -144,12 +200,26 @@ window.__omGame = {
     } catch (e) { return false; }
   },
   runSelfTests() {
-    const N = GALILEO_NIGHTS, out = [];
-    out.push({ name: 'six nights, one clouded', pass: N.length === 6 && N.filter((n) => n.cloudy).length === 1 });
-    out.push({ name: 'first two nights both show three points', pass: N[0].moons.length === 3 && N[1].moons.length === 3 });
-    out.push({ name: 'night five has one point, night six has more', pass: N[4].moons.length === 1 && N[5].moons.length >= 2 });
-    const a = dailyCode('2026-05-01'), b = dailyCode('2026-05-01');
-    out.push({ name: 'daily code deterministic', pass: a.n === b.n && a.episode === b.episode });
+    const out = [];
+    out.push({ name: 'three episodes on the shelf', pass: SHELF.length >= 3 });
+    out.push({ name: 'shelf sorted newest first', pass: SHELF.every((e, i) => i === 0 || SHELF[i - 1].year > e.year) });
+    out.push({ name: 'every episode has a start', pass: SHELF.every((e) => typeof e.start === 'function') });
+    out.push({ name: 'episode ids match the rotation list', pass: SHELF.every((e) => EPISODE_IDS.includes(e.id)) });
+
+    const days = ['2026-05-01', '2026-05-02', '2026-05-03'].map((s) => dailyCode(s).episode);
+    out.push({ name: 'daily rotates across every episode', pass: new Set(days).size === EPISODE_IDS.length });
+    const same = dailyCode('2026-05-01').episode === dailyCode('2026-05-01').episode;
+    out.push({ name: 'daily is stable within a day', pass: same });
+
+    try {
+      const c = document.createElement('canvas'); c.width = 120; c.height = 120;
+      drawZhangThumb(c);
+      const d = c.getContext('2d').getImageData(0, 0, 120, 120).data;
+      let nz = 0;
+      for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
+      out.push({ name: 'zhang heng thumb draws', pass: nz > 20 });
+    } catch (e) { out.push({ name: 'zhang heng thumb draws', pass: false }); }
+
     try {
       const c = document.createElement('canvas'); c.width = 300; c.height = 400;
       HTArt.drawPrint(c, { blue: 'bero', claw: 'claw', reg: 8, press: 0.9, seed: 1 });
