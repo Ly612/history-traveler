@@ -1,0 +1,160 @@
+# 历史旅人 — 第四篇：蔡伦 · 百张纸 / Cai Lun · A Hundred Sheets
+
+.workshop {
+  --lamp: #d9a45a;
+  --bronze2: #8a6a35;
+  --pulp: #b9b49e;
+  --wood: #3a2a1a;
+}
+
+.cl { background: radial-gradient(120% 70% at 50% 6%, #241a10 0%, #120d08 58%, #0a0705 100%); color: var(--paper); }
+
+.cl-head { flex: 0 0 auto; padding: 2px 22px 6px; text-align: center; }
+.cl-head .kicker { color: var(--gold); font-size: 9px; font-family: var(--lat); letter-spacing: .3em; text-transform: uppercase; }
+.cl-t { font-family: var(--serif); font-weight: 400; font-size: 21px; letter-spacing: .1em; margin: 8px 0 5px; }
+.cl-p { font-size: 12.5px; line-height: 1.75; color: rgba(238,226,201,.62); margin: 0; }
+.cl-p em { font-style: normal; color: var(--gold-2); }
+.cl-say {
+  margin: 10px 20px 0; padding: 9px 12px; border-left: 2px solid rgba(201,162,75,.5);
+  background: rgba(201,162,75,.05); font-family: var(--serif); font-size: 12.5px;
+  line-height: 1.7; color: rgba(238,226,201,.8); flex: 0 0 auto;
+}
+.cl-say small { display: block; font: 400 9px/1.6 var(--sans); letter-spacing: .16em; color: rgba(201,162,75,.75); margin-bottom: 3px; }
+
+/* NOTE: .zh-cue is owned by addendum.css (Zhang Heng) — do not redefine it here. */
+
+/* ---------- opening objects ---------- */
+.objrow { flex: 0 0 auto; display: flex; gap: 9px; padding: 12px 16px 0; }
+.obj {
+  flex: 1; background: rgba(255,255,255,.03); border: 1px solid rgba(238,226,201,.14);
+  padding: 9px 7px 11px; cursor: pointer; text-align: center; color: var(--paper);
+  transition: .22s var(--ease); border-radius: 1px;
+}
+.obj:active { transform: scale(.97); }
+.obj.on { border-color: rgba(201,162,75,.7); background: rgba(201,162,75,.09); }
+.obj canvas { width: 100%; height: 68px; display: block; }
+.obj b { display: block; font-family: var(--serif); font-size: 13px; font-weight: 400; margin-top: 7px; }
+.obj i { display: block; font-style: normal; font-size: 9.5px; line-height: 1.45; color: rgba(238,226,201,.4); margin-top: 3px; min-height: 26px; }
+.cl-note {
+  flex: 0 0 auto; margin: 12px 20px 0; min-height: 66px; padding: 10px 12px;
+  border: 1px solid rgba(238,226,201,.1); background: rgba(0,0,0,.25);
+  font-size: 12px; line-height: 1.7; color: rgba(238,226,201,.62);
+}
+.cl-note b { color: var(--gold-2); font-weight: 400; }
+
+/* ---------- recipe ---------- */
+.slotbar { display: flex; gap: 4px; padding: 8px 20px 0; flex: 0 0 auto; }
+.slotbar i { flex: 1; height: 20px; border: 1px solid rgba(238,226,201,.14); position: relative; }
+.slotbar i.f { border-color: rgba(201,162,75,.55); background: rgba(201,162,75,.16); }
+.slotbar i span { position: absolute; inset: 0; display: grid; place-items: center; font: 400 8px/1 var(--sans); color: rgba(238,226,201,.7); }
+
+.coins { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 20px 0; flex: 0 0 auto; }
+.coins b { font-family: var(--serif); font-size: 22px; font-weight: 400; color: var(--gold-2); }
+.coins span { font-size: 10px; letter-spacing: .16em; color: rgba(238,226,201,.4); }
+
+.matlist { flex: 0 0 auto; padding: 6px 16px 0; display: flex; flex-direction: column; gap: 6px; }
+.mat {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: rgba(255,255,255,.025); border: 1px solid rgba(238,226,201,.12);
+  padding: 7px 10px; cursor: pointer; color: var(--paper); transition: .18s var(--ease);
+}
+.mat:active { transform: scale(.99); }
+.mat.out { opacity: .34; }
+.mat .icon { width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; }
+.mat .info { flex: 1; min-width: 0; }
+.mat .info b { display: block; font-family: var(--serif); font-size: 14px; font-weight: 400; }
+.mat .info i { display: block; font-style: normal; font-size: 9.5px; color: rgba(238,226,201,.42); margin-top: 2px; line-height: 1.4; }
+.mat .cnt { flex: 0 0 auto; font-family: var(--serif); font-size: 18px; color: var(--gold-2); min-width: 22px; text-align: right; }
+.mat .cost { flex: 0 0 auto; font: 400 9px/1 var(--lat); color: rgba(238,226,201,.35); letter-spacing: .1em; }
+
+.meters { flex: 0 0 auto; padding: 10px 20px 0; display: flex; flex-direction: column; gap: 6px; }
+.mrow { display: flex; align-items: center; gap: 9px; }
+.mrow span { flex: 0 0 42px; font-size: 10px; letter-spacing: .1em; color: rgba(238,226,201,.45); }
+.mrow .mtr { flex: 1; height: 5px; background: rgba(238,226,201,.1); overflow: hidden; }
+.mrow .mtr i { display: block; height: 100%; width: 0; transition: width .3s var(--ease); }
+.mrow.s .mtr i { background: #b8752f; }
+.mrow.f .mtr i { background: #6f8fa6; }
+.mrow.c .mtr i { background: #8f6f9e; }
+
+/* ---------- pound ---------- */
+.gauge { position: relative; margin: 16px 22px 0; height: 40px; flex: 0 0 auto; }
+.gauge .track {
+  position: absolute; left: 0; right: 0; top: 16px; height: 8px;
+  background: linear-gradient(90deg, #6a5a44, #cfc3a5, #7a6a52);
+  border: 1px solid rgba(0,0,0,.5);
+}
+.gauge .zone { position: absolute; top: 10px; height: 20px; border: 1px solid rgba(201,162,75,.85); background: rgba(201,162,75,.13); }
+.gauge .needle { position: absolute; top: 4px; width: 2px; height: 32px; background: var(--gold-2); box-shadow: 0 0 10px rgba(226,192,122,.9); }
+.gauge .needle:before { content: ""; position: absolute; left: -4px; top: -6px; width: 10px; height: 6px; background: var(--gold-2); clip-path: polygon(0 0,100% 0,50% 100%); }
+.gauge .tick { position: absolute; top: 26px; font: 400 8px/1 var(--lat); color: rgba(238,226,201,.3); }
+
+.poundpad {
+  flex: 1; min-height: 0; margin: 14px 22px 0; border: 1px dashed rgba(238,226,201,.14);
+  display: grid; place-items: center; touch-action: none; user-select: none; cursor: pointer;
+  font-family: var(--serif); font-size: 13px; color: rgba(238,226,201,.4); text-align: center;
+}
+.poundpad.hit { border-color: rgba(201,162,75,.6); background: rgba(201,162,75,.06); }
+.poundpad canvas { width: 150px; height: 150px; display: block; pointer-events: none; }
+.poundpad .lbl { pointer-events: none; padding-bottom: 6px; }
+
+/* ---------- form / vat ---------- */
+.vatwrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 6px 16px 0; }
+.vat { position: relative; width: 100%; max-width: 320px; aspect-ratio: 1/1.06; touch-action: none; }
+.vat canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vat .liftlbl { position: absolute; left: 0; right: 0; bottom: -4px; text-align: center; font-size: 10px; letter-spacing: .14em; color: rgba(238,226,201,.35); }
+
+.qmeters { flex: 0 0 auto; display: flex; gap: 14px; padding: 10px 22px 0; }
+.qm { flex: 1; }
+.qm span { display: block; font-size: 9.5px; letter-spacing: .1em; color: rgba(238,226,201,.4); margin-bottom: 4px; }
+.qm .mtr { height: 4px; background: rgba(238,226,201,.1); overflow: hidden; }
+.qm .mtr i { display: block; height: 100%; width: 0; background: var(--gold-2); transition: width .12s linear; }
+
+/* ---------- press ---------- */
+.presswrap { flex: 0 0 auto; padding: 8px 24px 0; }
+.pband { position: relative; height: 34px; background: linear-gradient(180deg, rgba(238,226,201,.06), rgba(238,226,201,.02)); border: 1px solid rgba(238,226,201,.1); }
+.pband .okzone { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(201,162,75,.7); border-right: 1px solid rgba(201,162,75,.7); background: rgba(201,162,75,.1); }
+.pband .mark { position: absolute; top: -1px; bottom: -1px; width: 3px; background: var(--gold-2); box-shadow: 0 0 10px rgba(226,192,122,.8); }
+.pband .lbl { position: absolute; left: 6px; top: 9px; font-size: 9px; letter-spacing: .12em; color: rgba(238,226,201,.35); }
+
+/* distinct name so the Hokusai .presspad rules in style.css stay untouched */
+.workshop .cpresspad {
+  flex: 1; min-height: 0; margin: 12px 24px 0; border: 1px solid rgba(238,226,201,.1);
+  display: grid; place-items: center; touch-action: none; cursor: pointer; background: rgba(0,0,0,.2);
+}
+.cpresspad canvas { width: 100%; height: 100%; display: block; }
+
+.liftrow { flex: 0 0 auto; padding: 10px 24px 0; display: flex; gap: 10px; }
+.liftrow .btn { flex: 1; }
+.moist { flex: 0 0 auto; padding: 8px 24px 0; }
+.moist span { font-size: 9.5px; letter-spacing: .1em; color: rgba(238,226,201,.4); }
+.moist .mtr { height: 3px; background: rgba(238,226,201,.1); margin-top: 4px; overflow: hidden; }
+.moist .mtr i { display: block; height: 100%; width: 0; background: #6f8fa6; transition: width .1s linear; }
+
+/* ---------- trial ---------- */
+.trialsheet { flex: 1; min-height: 0; display: grid; place-items: center; padding: 4px 22px 0; }
+.trialsheet canvas { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+.symp { flex: 0 0 auto; padding: 10px 20px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.symp span {
+  font-size: 10.5px; letter-spacing: .06em; padding: 4px 9px;
+  border: 1px solid rgba(172,66,48,.45); color: #d99b8c; background: rgba(172,66,48,.09);
+}
+.symp span.good { border-color: rgba(201,162,75,.4); color: var(--gold-2); background: rgba(201,162,75,.07); }
+
+/* ---------- batch ---------- */
+.bcount { display: flex; gap: 6px; justify-content: center; padding: 8px 0 0; flex: 0 0 auto; }
+.bcount i { width: 30px; height: 44px; border: 1px solid rgba(238,226,201,.16); background: rgba(255,255,255,.02); }
+.bcount i.d { border-color: rgba(201,162,75,.6); background: rgba(201,162,75,.14); }
+.bcount i.d:after { content: ""; display: block; height: 100%; background: repeating-linear-gradient(0deg, rgba(201,162,75,.5) 0 1px, transparent 1px 4px); }
+
+/* ---------- choice ---------- */
+.choice { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 0; }
+.ch {
+  display: block; width: 100%; text-align: left; padding: 11px 13px; cursor: pointer;
+  background: rgba(255,255,255,.025); border: 1px solid rgba(238,226,201,.16); color: var(--paper);
+  transition: .2s var(--ease);
+}
+.ch:active { transform: scale(.99); }
+.ch.sel { border-color: var(--gold); background: rgba(201,162,75,.1); }
+.ch b { display: block; font-family: var(--serif); font-size: 15px; font-weight: 400; }
+.ch i { display: block; font-style: normal; font-size: 10.5px; line-height: 1.55; color: rgba(238,226,201,.45); margin-top: 4px; }
+.ch em { display: block; font-style: normal; font-family: var(--lat); font-size: 9px; letter-spacing: .12em; color: rgba(201,162,75,.7); margin-top: 5px; }

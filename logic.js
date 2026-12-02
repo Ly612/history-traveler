@@ -1,16 +1,17 @@
 // 历史旅人 · History Traveler — historical data, print scoring and a deterministic session
 // model of the episode flow (used by openmotion_game_simulate). The browser game imports
-// the night data, the print scorer and the daily code from here.
+// the night data, the print scorer, the paper model and the daily code from here.
 
 export const meta = { minPlayers: 1, maxPlayers: 1, tickRate: 30, serverTick: true };
 
 // Stable episode ids. The daily question rotates across these, in this order.
-export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng'];
+export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun'];
 
 export const config = {
   timeLimit: 1800,            // ticks before an idle session closes (60 s at 30 tps)
   wagerNight: 4,              // index of the night after which the player circles a guess
   print: { offsetMax: 26 },
+  paper: { budget: 12, slots: 10 },
 };
 
 // Positions in Jupiter diameters along the east–west line (negative = west).
@@ -35,6 +36,60 @@ export function scoreHokusai(h) {
   const value = align * 45 + press * 45 + 10;
   const grade = value >= 92 ? '甲' : value >= 80 ? '乙' : value >= 66 ? '丙' : '丁';
   return { align, press, value: Math.round(value), grade, reg };
+}
+
+/* ------------------------------------------------------------ paper mill */
+
+// Same numbers as cailun.js. Cheap materials are plentiful; fine ones are rationed.
+export const CAI_MATS = {
+  bark: { cost: 2, s: 1.00, f: 0.30, imp: 0.06, max: 10 },
+  hemp: { cost: 2, s: 0.78, f: 0.92, imp: 0.05, max: 4 },
+  rag:  { cost: 1, s: 0.52, f: 0.62, imp: 0.22, max: 10 },
+  net:  { cost: 1, s: 0.80, f: 0.22, imp: 0.72, max: 10 },
+};
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+export function caiRecipe(r) {
+  const rr = r || {};
+  let n = 0, cost = 0, s = 0, f = 0, imp = 0, kinds = 0;
+  for (const k of Object.keys(CAI_MATS)) {
+    const c = rr[k] || 0, m = CAI_MATS[k];
+    if (c > 0) kinds += 1;
+    n += c; cost += c * m.cost; s += c * m.s; f += c * m.f; imp += c * m.imp;
+  }
+  if (!n) return { n: 0, cost: 0, kinds: 0, S: 0, F: 0, imp: 0, cheap: 0, unit: 0 };
+  const unit = cost / n;
+  return { n, cost, kinds, S: s / n, F: f / n, imp: imp / n, cheap: clamp01(2 - unit), unit };
+}
+
+export function caiSheet(R, ps, over, form, press, timing) {
+  const even = clamp01(form && form.even != null ? form.even : 0.6);
+  const thick = clamp01(form && form.thick != null ? form.thick : 0.5);
+  const strength = clamp01(0.30 + 0.60 * R.S + 0.22 * (ps * 0.55 + press * 0.45)
+    - 0.42 * over - 0.30 * R.imp * (1 - even) - 0.26 * (1 - timing));
+  const writable = clamp01(0.20 + 0.62 * R.F + 0.26 * ps - 0.30 * R.imp * (0.5 + 0.5 * (1 - even))
+    - 0.34 * Math.abs(thick - 0.5) * 2);
+  const holey = (thick < 0.30 ? 0.45 : 0) + R.imp * 0.5 + (1 - even) * 0.45 > 0.62;
+  const torn = strength < 0.46 || timing < 0.34;
+  const q = clamp01(0.45 * strength + 0.55 * writable) * (holey ? 0.72 : 1) * (torn ? 0.6 : 1);
+  return { even, thick, strength, writable, holey, torn, bleed: writable < 0.55, q };
+}
+
+// Three pulls off the same vat. The point of the episode is that one good sheet is not a batch.
+export function caiMetrics(state) {
+  const ps = (state.cai && state.cai.pulls) || [];
+  if (!ps.length) return { single: 0, stable: 0, cheap: 0 };
+  const single = Math.max(...ps.map((p) => p.q));
+  const th = ps.map((p) => p.thick), ev = ps.map((p) => p.even);
+  const sd = (arr) => {
+    const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+    return Math.sqrt(arr.reduce((a, b) => a + (b - m) * (b - m), 0) / arr.length);
+  };
+  const avgQ = ps.reduce((a, p) => a + p.q, 0) / ps.length;
+  const stable = clamp01(1 - (sd(th) * 2.4 + sd(ev) * 1.4)) * (0.6 + 0.4 * avgQ);
+  const R = caiRecipe(state.cai.recipe);
+  const cheap = clamp01(R.cheap * 0.75 + avgQ * 0.25);
+  return { single: clamp01(single), stable: clamp01(stable), cheap: clamp01(cheap) };
 }
 
 export function dayNumber(dateStr) {
@@ -62,6 +117,7 @@ export function setup(ctx, players) {
     wager: null, claim: null, evidence: [], answer: null,
     hoku: { carve: null, blue: null, reg: null, press: null },
     zhang: { align: null, records: [], dir: null, submit: null },
+    cai: { opened: false, recipe: null, ps: 0, over: 0, form: null, press: 0, timing: 0, boost: null, pulls: [], pick: null },
     phase: 'playing', result: null, score: 0, tick: ctx.tick, startTick: ctx.tick,
   };
 }
@@ -71,6 +127,7 @@ export function validateAction(state, playerId, action, ctx) {
   if (action.type === 'restart') return !!state.result;
   if (state.result) return false;
   const g = state.episode === 'galileo', h = state.episode === 'hokusai', z = state.episode === 'zhangheng';
+  const c = state.episode === 'cailun';
   const sc = state.screen;
   switch (action.type) {
     case 'begin': return EPISODE_IDS.includes(action.episode);
@@ -97,6 +154,18 @@ export function validateAction(state, playerId, action, ctx) {
     case 'find': return z && sc === 'find' && Number.isInteger(action.dragon) && action.dragon >= 0 && action.dragon < 8;
     case 'direction': return z && sc === 'report' && Number.isInteger(action.direction) && action.direction >= 0 && action.direction < 8;
     case 'report': return z && sc === 'report' && typeof action.submit === 'boolean';
+    case 'caiOpen': return c && sc === 'opening';
+    case 'caiRecipe': {
+      if (!(c && sc === 'recipe') || !action.recipe || typeof action.recipe !== 'object') return false;
+      const R = caiRecipe(action.recipe);
+      return R.n >= 2 && R.n <= config.paper.slots && R.kinds >= 2 && R.cost <= config.paper.budget;
+    }
+    case 'caiPound': return c && sc === 'pound' && Number.isFinite(action.pos);
+    case 'caiForm': return c && sc === 'form' && Number.isFinite(action.even) && Number.isFinite(action.thick);
+    case 'caiPress': return c && sc === 'press';
+    case 'caiAdjust': return c && sc === 'trial';
+    case 'caiBatch': return c && sc === 'adjust';
+    case 'caiPick': return c && sc === 'choice' && ['single', 'stable', 'cheap'].includes(action.pick);
     default: return false;
   }
 }
@@ -118,7 +187,9 @@ export function applyAction(state, playerId, action, ctx) {
     case 'restart': return setup(ctx, [playerId]);
     case 'begin':
       state.episode = action.episode;
-      state.screen = action.episode === 'galileo' ? 'galileo' : action.episode === 'hokusai' ? 'register' : 'level';
+      state.screen = action.episode === 'galileo' ? 'galileo'
+        : action.episode === 'hokusai' ? 'register'
+        : action.episode === 'zhangheng' ? 'level' : 'opening';
       break;
     case 'aim': state.aimed = true; break;
     case 'tap':
@@ -163,6 +234,68 @@ export function applyAction(state, playerId, action, ctx) {
         + (action.submit ? 15 : 0));
       state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
       break;
+    case 'caiOpen':
+      state.cai.opened = true;
+      state.screen = 'recipe';
+      break;
+    case 'caiRecipe':
+      state.cai.recipe = Object.assign({ bark: 0, hemp: 0, rag: 0, net: 0 }, action.recipe);
+      state.screen = 'pound';
+      break;
+    case 'caiPound': {
+      // The zone narrows as impurities rise, exactly as it does in the workshop.
+      const R = caiRecipe(state.cai.recipe);
+      const halfW = Math.max(0.06, 0.17 - 0.10 * R.imp);
+      const d = Math.abs(clamp01(action.pos) - 0.58);
+      state.cai.ps = clamp01(1 - d / (halfW * 2.2));
+      state.cai.over = clamp01((clamp01(action.pos) - (0.58 + halfW)) * 1.1);
+      state.screen = 'form';
+      break;
+    }
+    case 'caiForm':
+      state.cai.form = { even: clamp01(action.even), thick: clamp01(action.thick) };
+      state.screen = 'press';
+      break;
+    case 'caiPress': {
+      const force = clamp01(Number.isFinite(action.force) ? action.force : 0.63);
+      const LO = 0.52, HI = 0.74;
+      const inBand = force >= LO && force <= HI;
+      state.cai.press = inBand
+        ? 1 - Math.abs(force - (LO + HI) / 2) / ((HI - LO) / 2) * 0.5
+        : clamp01(1 - Math.abs(force - (LO + HI) / 2) * 2.2);
+      state.cai.timing = clamp01(Number.isFinite(action.timing) ? action.timing : 0.9);
+      state.screen = 'trial';
+      break;
+    }
+    case 'caiAdjust':
+      state.cai.boost = ['pound', 'form', 'press'].includes(action.boost) ? action.boost : null;
+      state.screen = 'adjust';
+      break;
+    case 'caiBatch': {
+      const R = caiRecipe(state.cai.recipe);
+      const f = state.cai.form || { even: 0.7, thick: 0.5 };
+      // Deterministic pull-to-pull variation: a real vat never gives three identical sheets.
+      const jit = [[0.022, -0.012], [-0.016, 0.010], [0.004, -0.005]];
+      state.cai.pulls = jit.map(([de, dt]) => {
+        let even = f.even + de, thick = f.thick + dt;
+        let ps = state.cai.ps, over = state.cai.over;
+        let press = state.cai.press, timing = state.cai.timing;
+        if (state.cai.boost === 'pound') { ps = clamp01(ps + 0.18); over = over * 0.5; }
+        if (state.cai.boost === 'form') { even = clamp01(even + 0.18); }
+        if (state.cai.boost === 'press') { press = clamp01(press + 0.2); timing = clamp01(timing + 0.15); }
+        const sh = caiSheet(R, ps, over, { even: clamp01(even), thick: clamp01(thick) }, press, timing);
+        return { even: sh.even, thick: sh.thick, q: sh.q };
+      });
+      state.screen = 'choice';
+      break;
+    }
+    case 'caiPick': {
+      state.cai.pick = action.pick;
+      const m = caiMetrics(state);
+      state.score = Math.round(clamp01(m[action.pick]) * 100);
+      state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
+      break;
+    }
     default: break;
   }
   return state;
@@ -197,6 +330,18 @@ export function pilot(state) {
     if (state.screen === 'report') return { type: state.zhang.dir == null ? 'direction' : 'report', direction: 7, submit: true };
     return null;
   }
+  if (state.episode === 'cailun') {
+    const s = state.screen;
+    if (s === 'opening') return { type: 'caiOpen' };
+    if (s === 'recipe') return { type: 'caiRecipe', recipe: { bark: 2, hemp: 2, rag: 2, net: 2 } };
+    if (s === 'pound') return { type: 'caiPound', pos: 0.58 };
+    if (s === 'form') return { type: 'caiForm', even: 0.9, thick: 0.52 };
+    if (s === 'press') return { type: 'caiPress', force: 0.63, timing: 0.92 };
+    if (s === 'trial') return { type: 'caiAdjust', boost: 'form' };
+    if (s === 'adjust') return { type: 'caiBatch' };
+    if (s === 'choice') return { type: 'caiPick', pick: 'stable' };
+    return null;
+  }
   if (state.screen === 'register') return { type: 'register', offset: 0 };
   if (state.screen === 'blue') return { type: 'blue', value: 'bero' };
   if (state.screen === 'carve') return { type: 'carve', value: 'claw' };
@@ -205,9 +350,14 @@ export function pilot(state) {
   return null;
 }
 
-export function referenceRoute() {
+export function referenceRoute(episode) {
+  const ep = episode || 'galileo';
   const ctx = { tick: 0, now: 0 };
   let s = setup(ctx, ['player-1']);
+  if (ep !== 'galileo') {
+    ctx.tick = 1;
+    s = applyAction(s, s.selfId, { type: 'begin', episode: ep }, ctx);
+  }
   const route = [];
   for (let tick = 1; tick <= 1200 && !s.result; tick++) {
     ctx.tick = tick;
@@ -219,5 +369,5 @@ export function referenceRoute() {
 }
 
 export function summarize(state) {
-  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, score: state.score, tick: state.tick };
+  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, score: state.score, tick: state.tick };
 }
