@@ -1,17 +1,18 @@
-// 历史旅人 · History Traveler — historical data, print scoring and a deterministic session
-// model of the episode flow (used by openmotion_game_simulate). The browser game imports
-// the night data, the print scorer, the paper model and the daily code from here.
+// 历史旅人 · History Traveler — historical data, scoring and a deterministic session
+// model of every episode (used by openmotion_game_simulate). The browser game imports
+// the night data, the scorers, the paper model, the Nightingale model and the daily code.
 
 export const meta = { minPlayers: 1, maxPlayers: 1, tickRate: 30, serverTick: true };
 
 // Stable episode ids. The daily question rotates across these, in this order.
-export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun'];
+export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun', 'nightingale'];
 
 export const config = {
   timeLimit: 1800,            // ticks before an idle session closes (60 s at 30 tps)
   wagerNight: 4,              // index of the night after which the player circles a guess
   print: { offsetMax: 26 },
   paper: { budget: 12, slots: 10 },
+  ward: { oil: 6, points: 8 },
 };
 
 // Positions in Jupiter diameters along the east–west line (negative = west).
@@ -40,7 +41,6 @@ export function scoreHokusai(h) {
 
 /* ------------------------------------------------------------ paper mill */
 
-// Same numbers as cailun.js. Cheap materials are plentiful; fine ones are rationed.
 export const CAI_MATS = {
   bark: { cost: 2, s: 1.00, f: 0.30, imp: 0.06, max: 10 },
   hemp: { cost: 2, s: 0.78, f: 0.92, imp: 0.05, max: 4 },
@@ -75,7 +75,6 @@ export function caiSheet(R, ps, over, form, press, timing) {
   return { even, thick, strength, writable, holey, torn, bleed: writable < 0.55, q };
 }
 
-// Three pulls off the same vat. The point of the episode is that one good sheet is not a batch.
 export function caiMetrics(state) {
   const ps = (state.cai && state.cai.pulls) || [];
   if (!ps.length) return { single: 0, stable: 0, cheap: 0 };
@@ -92,14 +91,96 @@ export function caiMetrics(state) {
   return { single: clamp01(single), stable: clamp01(stable), cheap: clamp01(cheap) };
 }
 
+/* ----------------------------------------------------- Nightingale (1854) */
+// Four states move together under scarcity; consequences land a week late; there is
+// no single score. Reform (改革延续) is gated by the records you keep — it mostly
+// grows late, at the data and committee stages, so ignoring records quietly caps it.
+// Five endings fall out of where the four states settle. nightingale.js imports all of
+// this so the browser and the simulator agree on cause and effect.
+
+export const NIGHT_AREAS = ['beds', 'water', 'kitchen', 'laundry', 'drain', 'register'];
+
+export const NIGHT_MEASURES = {
+  drain:     { cost: 3, eff: { hygiene: 22, trust: -6 } },
+  water:     { cost: 2, eff: { hygiene: 14, survival: 6 } },
+  laundry:   { cost: 2, eff: { hygiene: 12, trust: -7 } },
+  beds:      { cost: 2, eff: { hygiene: 10, survival: 10, capacity: -8 } },
+  kitchen:   { cost: 2, eff: { survival: 16, hygiene: -2 } },
+  record:    { cost: 1, eff: { records: 18 } },   // reform payoff is deferred to the data stage
+  nightcare: { cost: 2, eff: { survival: 14, trust: -8 } },
+};
+
+export const NIGHT_OWNERS = {
+  drain: 'clean', water: 'quarter', laundry: 'nurse', beds: 'clean',
+  kitchen: 'quarter', record: 'nurse', nightcare: 'nurse',
+};
+
+export const NIGHT_TESTIMONY = {
+  medic:   { clue: null,      honest: 'verify' },
+  nurse:   { clue: 'laundry', honest: 'support' },
+  quarter: { clue: null,      honest: 'verify' },
+  wounded: { clue: 'water',   honest: 'support' },
+};
+
+export const NIGHT_CARDS = [
+  { id: 'r1', cat: 'wound',   need: 0 },
+  { id: 'r2', cat: 'disease', need: 35 },
+  { id: 'r3', cat: 'disease', need: 55 },
+  { id: 'r4', cat: 'wound',   need: 25 },
+  { id: 'r5', cat: 'unknown', need: 999 },
+];
+
+const clampS = (v) => Math.max(0, Math.min(100, v));
+function nightAdd(s, eff) {
+  for (const k in eff) {
+    if (k === 'capacity') s.capacity = (s.capacity || 0) + eff[k];
+    else s[k] = clampS((s[k] || 0) + eff[k]);
+  }
+}
+function nightNeg(eff) { const o = {}; for (const k in eff) o[k] = -eff[k]; return o; }
+
+export function nightJudge(t, verdict, clues) {
+  const hasClue = t.clue ? clues.includes(t.clue) : false;
+  const honest = t.clue ? (hasClue ? 'support' : 'cant') : 'verify';
+  if (verdict === honest) return { trust: 5, reform: 1 };
+  if (verdict === 'support' && honest !== 'support') return { trust: -5 };   // overclaiming
+  return { trust: 1, reform: 1 };                                            // cautious
+}
+
+export function nightClassify(card, bin, records) {
+  const readable = records >= card.need;
+  if (card.cat === 'unknown') return bin === 'unknown' ? { reform: 2 } : { reform: -2 };
+  if (!readable) return bin === 'unknown' ? { reform: 1 } : { reform: -2 };   // honest about a gap
+  return bin === card.cat ? { reform: 5 } : { reform: -3 };
+}
+
+// Five endings, no single total score.
+export function nightEnding(s) {
+  const h = s.hygiene, su = s.survival, tr = s.trust, rf = s.reform;
+  if (rf < 30) return 'unseen';                                              // 尚未看清的敌人
+  if (h >= 48 && su >= 48 && tr >= 48 && rf >= 48) return 'system';          // 从病房到制度
+  if (rf >= 52 && tr < 46) return 'testimony';                              // 数字留下证词
+  if (tr >= 50 && su >= 46 && rf < 52) return 'cared';                      // 被照顾的人
+  return 'lamp';                                                            // 一盏未燄的灯
+}
+
+function nightInit() {
+  return {
+    arrived: [], oil: config.ward.oil, clues: [], verdicts: {},
+    points: config.ward.points, measures: [], capacity: 0,
+    weak: null, event: null, eventResp: null, rules: [], bins: {},
+    materials: [], respond: null,
+    states: { hygiene: 30, survival: 30, trust: 34, reform: 22, records: 20 },
+    ending: null,
+  };
+}
+
 export function dayNumber(dateStr) {
   const t = Date.parse(dateStr + 'T00:00:00Z');
   const base = Date.parse('2024-01-01T00:00:00Z');
   return Math.max(1, Math.floor((t - base) / 86400000) + 1);
 }
 
-// Same day always gives the same episode; the cycle is the full episode list, not a
-// hard-coded pair, so a new episode joins the rotation by being added to EPISODE_IDS.
 export function dailyCode(dateStr) {
   const n = dayNumber(dateStr);
   return { n, episode: EPISODE_IDS[(n - 1) % EPISODE_IDS.length] };
@@ -118,6 +199,7 @@ export function setup(ctx, players) {
     hoku: { carve: null, blue: null, reg: null, press: null },
     zhang: { align: null, records: [], dir: null, submit: null },
     cai: { opened: false, recipe: null, ps: 0, over: 0, form: null, press: 0, timing: 0, boost: null, pulls: [], pick: null },
+    nite: nightInit(),
     phase: 'playing', result: null, score: 0, tick: ctx.tick, startTick: ctx.tick,
   };
 }
@@ -127,8 +209,9 @@ export function validateAction(state, playerId, action, ctx) {
   if (action.type === 'restart') return !!state.result;
   if (state.result) return false;
   const g = state.episode === 'galileo', h = state.episode === 'hokusai', z = state.episode === 'zhangheng';
-  const c = state.episode === 'cailun';
+  const c = state.episode === 'cailun', nn = state.episode === 'nightingale';
   const sc = state.screen;
+  const N = state.nite;
   switch (action.type) {
     case 'begin': return EPISODE_IDS.includes(action.episode);
     case 'aim': return g && sc === 'galileo' && !state.aimed;
@@ -166,6 +249,22 @@ export function validateAction(state, playerId, action, ctx) {
     case 'caiAdjust': return c && sc === 'trial';
     case 'caiBatch': return c && sc === 'adjust';
     case 'caiPick': return c && sc === 'choice' && ['single', 'stable', 'cheap'].includes(action.pick);
+    case 'nArrive': return nn && sc === 'n_arrive' && ['soldier', 'water', 'register'].includes(action.object);
+    case 'nInspect': return nn && sc === 'n_rounds' && NIGHT_AREAS.includes(action.area) && N.oil > 0 && !N.clues.includes(action.area);
+    case 'nProceed': return nn && sc === 'n_rounds' && N.clues.length >= 1;
+    case 'nTestimony': return nn && sc === 'n_testimony' && NIGHT_TESTIMONY[action.id] && ['support', 'verify', 'cant'].includes(action.verdict) && !(action.id in N.verdicts);
+    case 'nAllocate': return nn && sc === 'n_allocate' && NIGHT_MEASURES[action.measure]
+      && (N.measures.includes(action.measure) || N.points >= NIGHT_MEASURES[action.measure].cost);
+    case 'nCommit': return nn && sc === 'n_allocate' && N.measures.length >= 1;
+    case 'nEvent': return nn && sc === 'n_event' && ['shift', 'overtime', 'hold'].includes(action.response);
+    case 'nRule': return nn && sc === 'n_rule' && NIGHT_MEASURES[action.measure]
+      && ['nurse', 'medic', 'quarter', 'clean'].includes(action.owner)
+      && N.rules.length < 2 && !N.rules.some(r => r.measure === action.measure);
+    case 'nClassify': return nn && sc === 'n_data' && NIGHT_CARDS.some(cc => cc.id === action.card)
+      && ['wound', 'disease', 'unknown'].includes(action.bin) && !(action.card in N.bins);
+    case 'nMaterial': return nn && sc === 'n_committee' && ['story', 'stats', 'cost'].includes(action.id)
+      && (N.materials.includes(action.id) || N.materials.length < 2);
+    case 'nRespond': return nn && sc === 'n_committee' && [0, 1, 2].includes(action.choice) && N.materials.length >= 2;
     default: return false;
   }
 }
@@ -183,13 +282,15 @@ export function applyAction(state, playerId, action, ctx) {
     state.night += 1; state.aimed = false; state.tapped = [];
     state.screen = state.night >= GALILEO_NIGHTS.length ? 'judge' : 'galileo';
   };
+  const N = state.nite;
   switch (action.type) {
     case 'restart': return setup(ctx, [playerId]);
     case 'begin':
       state.episode = action.episode;
       state.screen = action.episode === 'galileo' ? 'galileo'
         : action.episode === 'hokusai' ? 'register'
-        : action.episode === 'zhangheng' ? 'level' : 'opening';
+        : action.episode === 'zhangheng' ? 'level'
+        : action.episode === 'cailun' ? 'opening' : 'n_arrive';
       break;
     case 'aim': state.aimed = true; break;
     case 'tap':
@@ -216,10 +317,7 @@ export function applyAction(state, playerId, action, ctx) {
       state.score = scoreHokusai(state.hoku).value;
       state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
       break;
-    case 'level':
-      state.zhang.align = action.align;
-      state.screen = 'disturb';
-      break;
+    case 'level': state.zhang.align = action.align; state.screen = 'disturb'; break;
     case 'disturb':
       state.zhang.records.push(action.choice);
       state.screen = state.zhang.records.length >= 3 ? 'find' : 'disturb';
@@ -234,16 +332,9 @@ export function applyAction(state, playerId, action, ctx) {
         + (action.submit ? 15 : 0));
       state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
       break;
-    case 'caiOpen':
-      state.cai.opened = true;
-      state.screen = 'recipe';
-      break;
-    case 'caiRecipe':
-      state.cai.recipe = Object.assign({ bark: 0, hemp: 0, rag: 0, net: 0 }, action.recipe);
-      state.screen = 'pound';
-      break;
+    case 'caiOpen': state.cai.opened = true; state.screen = 'recipe'; break;
+    case 'caiRecipe': state.cai.recipe = Object.assign({ bark: 0, hemp: 0, rag: 0, net: 0 }, action.recipe); state.screen = 'pound'; break;
     case 'caiPound': {
-      // The zone narrows as impurities rise, exactly as it does in the workshop.
       const R = caiRecipe(state.cai.recipe);
       const halfW = Math.max(0.06, 0.17 - 0.10 * R.imp);
       const d = Math.abs(clamp01(action.pos) - 0.58);
@@ -252,34 +343,25 @@ export function applyAction(state, playerId, action, ctx) {
       state.screen = 'form';
       break;
     }
-    case 'caiForm':
-      state.cai.form = { even: clamp01(action.even), thick: clamp01(action.thick) };
-      state.screen = 'press';
-      break;
+    case 'caiForm': state.cai.form = { even: clamp01(action.even), thick: clamp01(action.thick) }; state.screen = 'press'; break;
     case 'caiPress': {
       const force = clamp01(Number.isFinite(action.force) ? action.force : 0.63);
       const LO = 0.52, HI = 0.74;
       const inBand = force >= LO && force <= HI;
-      state.cai.press = inBand
-        ? 1 - Math.abs(force - (LO + HI) / 2) / ((HI - LO) / 2) * 0.5
+      state.cai.press = inBand ? 1 - Math.abs(force - (LO + HI) / 2) / ((HI - LO) / 2) * 0.5
         : clamp01(1 - Math.abs(force - (LO + HI) / 2) * 2.2);
       state.cai.timing = clamp01(Number.isFinite(action.timing) ? action.timing : 0.9);
       state.screen = 'trial';
       break;
     }
-    case 'caiAdjust':
-      state.cai.boost = ['pound', 'form', 'press'].includes(action.boost) ? action.boost : null;
-      state.screen = 'adjust';
-      break;
+    case 'caiAdjust': state.cai.boost = ['pound', 'form', 'press'].includes(action.boost) ? action.boost : null; state.screen = 'adjust'; break;
     case 'caiBatch': {
       const R = caiRecipe(state.cai.recipe);
       const f = state.cai.form || { even: 0.7, thick: 0.5 };
-      // Deterministic pull-to-pull variation: a real vat never gives three identical sheets.
       const jit = [[0.022, -0.012], [-0.016, 0.010], [0.004, -0.005]];
       state.cai.pulls = jit.map(([de, dt]) => {
         let even = f.even + de, thick = f.thick + dt;
-        let ps = state.cai.ps, over = state.cai.over;
-        let press = state.cai.press, timing = state.cai.timing;
+        let ps = state.cai.ps, over = state.cai.over, press = state.cai.press, timing = state.cai.timing;
         if (state.cai.boost === 'pound') { ps = clamp01(ps + 0.18); over = over * 0.5; }
         if (state.cai.boost === 'form') { even = clamp01(even + 0.18); }
         if (state.cai.boost === 'press') { press = clamp01(press + 0.2); timing = clamp01(timing + 0.15); }
@@ -294,6 +376,84 @@ export function applyAction(state, playerId, action, ctx) {
       const m = caiMetrics(state);
       state.score = Math.round(clamp01(m[action.pick]) * 100);
       state.result = 'win'; state.phase = 'win'; state.screen = 'artifact';
+      break;
+    }
+    /* ---------- Nightingale ---------- */
+    case 'nArrive':
+      if (!N.arrived.includes(action.object)) N.arrived.push(action.object);
+      if (N.arrived.length >= 3) state.screen = 'n_rounds';
+      break;
+    case 'nInspect':
+      N.oil -= 1; N.clues.push(action.area);
+      if (action.area === 'register') N.states.records = clampS(N.states.records + 15);
+      if (N.oil <= 0) state.screen = 'n_testimony';
+      break;
+    case 'nProceed': state.screen = 'n_testimony'; break;
+    case 'nTestimony':
+      N.verdicts[action.id] = action.verdict;
+      nightAdd(N.states, nightJudge(NIGHT_TESTIMONY[action.id], action.verdict, N.clues));
+      if (Object.keys(N.verdicts).length >= 4) state.screen = 'n_allocate';
+      break;
+    case 'nAllocate': {
+      const mm = NIGHT_MEASURES[action.measure];
+      const i = N.measures.indexOf(action.measure);
+      if (i >= 0) { N.measures.splice(i, 1); N.points += mm.cost; nightAdd(N.states, nightNeg(mm.eff)); }
+      else { N.measures.push(action.measure); N.points -= mm.cost; nightAdd(N.states, mm.eff); }
+      break;
+    }
+    case 'nCommit': {
+      const s = N.states;
+      const dims = [['survival', s.survival], ['hygiene', s.hygiene], ['trust', s.trust], ['records', s.records]];
+      dims.sort((a, b) => a[1] - b[1]);
+      N.weak = dims[0][0];
+      N.event = { survival: 'intake', hygiene: 'laundry', trust: 'withdraw', records: 'contradict' }[N.weak];
+      state.screen = 'n_event';
+      break;
+    }
+    case 'nEvent': {
+      const s = N.states; N.eventResp = action.response;
+      if (action.response === 'shift') {
+        nightAdd(s, { [N.weak]: 6 });
+        const hi = [['survival', s.survival], ['hygiene', s.hygiene], ['trust', s.trust]].sort((a, b) => b[1] - a[1]);
+        nightAdd(s, { [hi[0][0]]: -4 });
+      } else if (action.response === 'overtime') {
+        nightAdd(s, { hygiene: 5, survival: 5, trust: -8 });
+      } else {
+        nightAdd(s, { [N.weak]: -2, trust: 5, reform: 2 });
+      }
+      state.screen = 'n_rule';
+      break;
+    }
+    case 'nRule': {
+      N.rules.push({ measure: action.measure, owner: action.owner });
+      const implemented = N.measures.includes(action.measure);
+      const correct = NIGHT_OWNERS[action.measure] === action.owner;
+      if (implemented && correct) nightAdd(N.states, { reform: 3, trust: 2 });
+      else if (implemented) nightAdd(N.states, { reform: 1 });
+      if (N.rules.length >= 2) state.screen = 'n_data';
+      break;
+    }
+    case 'nClassify': {
+      N.bins[action.card] = action.bin;
+      const card = NIGHT_CARDS.find(cc => cc.id === action.card);
+      if (card) nightAdd(N.states, nightClassify(card, action.bin, N.states.records));
+      if (Object.keys(N.bins).length >= NIGHT_CARDS.length) state.screen = 'n_committee';
+      break;
+    }
+    case 'nMaterial': {
+      const i = N.materials.indexOf(action.id);
+      if (i >= 0) N.materials.splice(i, 1);
+      else if (N.materials.length < 2) N.materials.push(action.id);
+      break;
+    }
+    case 'nRespond': {
+      const s = N.states; N.respond = action.choice;
+      const strong = N.materials.includes('stats') && s.records >= 45;
+      if (strong) nightAdd(s, { reform: 6, trust: 1 });
+      else nightAdd(s, { reform: 1 });
+      N.ending = nightEnding(s);
+      state.score = Math.round((s.hygiene + s.survival + s.trust + s.reform) / 4);
+      state.result = 'win'; state.phase = 'win'; state.screen = 'n_ending';
       break;
     }
     default: break;
@@ -342,6 +502,26 @@ export function pilot(state) {
     if (s === 'choice') return { type: 'caiPick', pick: 'stable' };
     return null;
   }
+  if (state.episode === 'nightingale') {
+    const s = state.screen, N = state.nite;
+    if (s === 'n_arrive') { const want = ['soldier', 'water', 'register'].find(o => !N.arrived.includes(o)); return { type: 'nArrive', object: want }; }
+    if (s === 'n_rounds') { const want = NIGHT_AREAS.find(a => !N.clues.includes(a)); return want ? { type: 'nInspect', area: want } : { type: 'nProceed' }; }
+    if (s === 'n_testimony') { const id = Object.keys(NIGHT_TESTIMONY).find(k => !(k in N.verdicts)); const t = NIGHT_TESTIMONY[id]; const honest = t.clue ? (N.clues.includes(t.clue) ? 'support' : 'cant') : 'verify'; return { type: 'nTestimony', id, verdict: honest }; }
+    if (s === 'n_allocate') {
+      const plan = ['water', 'beds', 'kitchen', 'record'];
+      const want = plan.find(m => !N.measures.includes(m) && N.points >= NIGHT_MEASURES[m].cost);
+      return want ? { type: 'nAllocate', measure: want } : { type: 'nCommit' };
+    }
+    if (s === 'n_event') return { type: 'nEvent', response: 'hold' };
+    if (s === 'n_rule') {
+      const want = N.measures.find(m => !N.rules.some(r => r.measure === m));
+      const m = want || Object.keys(NIGHT_MEASURES).find(k => !N.rules.some(r => r.measure === k));
+      return { type: 'nRule', measure: m, owner: NIGHT_OWNERS[m] };
+    }
+    if (s === 'n_data') { const card = NIGHT_CARDS.find(cc => !(cc.id in N.bins)); const readable = N.states.records >= card.need; return { type: 'nClassify', card: card.id, bin: readable ? card.cat : 'unknown' }; }
+    if (s === 'n_committee') { if (N.materials.length < 2) { const want = ['stats', 'cost', 'story'].find(m => !N.materials.includes(m)); return { type: 'nMaterial', id: want }; } return { type: 'nRespond', choice: 1 }; }
+    return null;
+  }
   if (state.screen === 'register') return { type: 'register', offset: 0 };
   if (state.screen === 'blue') return { type: 'blue', value: 'bero' };
   if (state.screen === 'carve') return { type: 'carve', value: 'claw' };
@@ -369,5 +549,5 @@ export function referenceRoute(episode) {
 }
 
 export function summarize(state) {
-  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, score: state.score, tick: state.tick };
+  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, nite: state.nite, score: state.score, tick: state.tick };
 }

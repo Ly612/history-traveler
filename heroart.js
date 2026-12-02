@@ -1,8 +1,8 @@
 // 历史旅人 — the home hero.
 //
-// A corridor of centuries: six receding paper apertures, a warm glow at the far end,
-// and four era objects hung along the axis at different depths — nearest (bottom) is
-// 1831, and the light is at 105, the furthest point you can still see.
+// A corridor of centuries: receding paper apertures, a warm glow at the far end, and
+// five era objects hung along the axis at different depths — nearest (bottom) is the
+// lantern of 1854, and the light is at 105, the furthest point you can still see.
 // Dust drifts upward, always toward the light. Everything is drawn, nothing is loaded.
 
 export function playHero(canvas) {
@@ -44,6 +44,21 @@ export function playHero(canvas) {
     g.addColorStop(1, 'rgba(232,201,138,0)');
     c.fillStyle = g;
     c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  }
+
+  // 1854 — the lamp (nearest; the light we carry)
+  function lanternIcon(ox, oy, s, a) {
+    c.save(); c.translate(ox, oy);
+    c.strokeStyle = 'rgba(242,230,204,' + a.toFixed(3) + ')';
+    c.lineWidth = Math.max(0.9, 1.1 * s);
+    c.beginPath(); c.arc(0, -9 * s, 5 * s, Math.PI * 0.12, Math.PI * 0.88); c.stroke();
+    c.fillStyle = 'rgba(232,201,138,' + a.toFixed(3) + ')';
+    c.beginPath(); c.ellipse(0, 0, 5.4 * s, 6.6 * s, 0, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(120,92,40,' + (a * 0.9).toFixed(3) + ')';
+    c.lineWidth = Math.max(0.8, 1 * s); c.stroke();
+    c.fillStyle = 'rgba(255,246,226,' + Math.min(1, a + 0.25).toFixed(3) + ')';
+    c.beginPath(); c.arc(0, -0.5 * s, 2.1 * s, 0, 7); c.fill();
+    c.restore();
   }
 
   // 1831 — the wave
@@ -146,12 +161,13 @@ export function playHero(canvas) {
       c.strokeRect(cx - w / 2, y - h, w, h);
     }
 
-    // era objects, far to near
+    // era objects, far to near — paper(105) → vessel(132) → jupiter(1610) → wave(1831) → lamp(1854)
     const ERAS = [
-      { p: 0.93, icon: paperIcon },
-      { p: 0.68, icon: vesselIcon },
-      { p: 0.42, icon: jupiterIcon },
-      { p: 0.13, icon: waveIcon },
+      { p: 0.92, icon: paperIcon },
+      { p: 0.70, icon: vesselIcon },
+      { p: 0.46, icon: jupiterIcon },
+      { p: 0.24, icon: waveIcon },
+      { p: 0.06, icon: lanternIcon },
     ];
     for (let i = 0; i < ERAS.length; i++) {
       const it = ERAS[i];
@@ -159,7 +175,7 @@ export function playHero(canvas) {
       const y = baseY - span * e + Math.sin(t * 0.38 + i * 1.7) * 2.2 * (1 - e);
       const s = (1 - 0.64 * e) * (W / 390);
       const a = 0.30 + 0.58 * (1 - e);
-      halo(cx, y, 26 * s, a * 0.16);
+      halo(cx, y, 26 * s, a * (it.icon === lanternIcon ? 0.26 : 0.16));
       it.icon(cx, y, s, a);
     }
 
@@ -210,8 +226,6 @@ export function playHero(canvas) {
     raf = requestAnimationFrame(tick);
   }
 
-  // Observe before measuring: mount() builds the screen before it enters the document,
-  // so the first measurement can be 0×0 and a rotation later must still redraw.
   if (typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver(() => {
       if (!canvas.isConnected) { teardown(); return; }

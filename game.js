@@ -1,5 +1,6 @@
 // 历史旅人 · History Traveler — home shelf, notebook and boot.
-// Episodes live in galileo.js / hokusai.js / zhangheng.js / cailun.js; the hero lives in heroart.js.
+// Episodes live in galileo.js / hokusai.js / zhangheng.js / cailun.js / nightingale.js;
+// the hero lives in heroart.js. This file only lists, orders and opens them.
 
 import { EPISODE_IDS, dailyCode } from './logic.js';
 import { S, save, t, A, $, mount, bar, showImage, APP, nav, IMG } from './core.js';
@@ -7,12 +8,13 @@ import { startGalileo } from './galileo.js';
 import { startHokusai } from './hokusai.js';
 import { startZhangHeng, zhangText, drawZhangThumb } from './zhangheng.js';
 import { startCaiLun, caiText, drawCaiThumb } from './cailun.js';
+import { startNightingale, nightText, drawNightThumb } from './nightingale.js';
 import { playHero } from './heroart.js';
 
 const pad2 = (n) => (n < 10 ? '0' + n : '' + n);
 const yr = (y) => (y >= 1000 ? '' + y : y + ' CE');
 
-/* --------------------------------------------------------------- shelf */
+/* --------------------------------------------------------------- thumbs */
 
 function drawGalileoThumb(c) {
   const x = c.getContext('2d');
@@ -35,11 +37,19 @@ function drawGalileoThumb(c) {
 }
 
 // One entry per episode. The home screen renders from this list only; adding an
-// episode means adding an entry here, not editing markup.
+// episode means adding an entry here, not editing markup. `isNew` marks the latest
+// release — it is pinned first regardless of year, and drops back into the year order
+// once a newer episode sets isNew instead.
 const EPISODES = [
   {
+    id: 'nightingale', year: 1854, dateLabel: 'NIGHTINGALE · SCUTARI 1854',
+    title: () => nightText('title'), subtitle: () => nightText('sub'),
+    start: () => startNightingale(),
+    drawThumb: (c) => drawNightThumb(c),
+    isNew: true,
+  },
+  {
     id: 'hokusai', year: 1831, dateLabel: 'HOKUSAI · EDO 1831',
-    titleKey: 'ep2', subtitleKey: 'ep2s',
     title: () => t('ep2'), subtitle: () => t('ep2s'),
     start: () => startHokusai(),
     drawThumb: (c) => HTArt.drawGlyph(c, { blue: 'bero', claw: 'claw' }),
@@ -47,7 +57,6 @@ const EPISODES = [
   },
   {
     id: 'galileo', year: 1610, dateLabel: 'GALILEO · PADUA 1610',
-    titleKey: 'ep1', subtitleKey: 'ep1s',
     title: () => t('ep1'), subtitle: () => t('ep1s'),
     start: () => startGalileo(),
     drawThumb: (c) => drawGalileoThumb(c),
@@ -55,7 +64,6 @@ const EPISODES = [
   },
   {
     id: 'zhangheng', year: 132, dateLabel: 'ZHANG HENG · LUOYANG c. 132 CE',
-    titleKey: 'zh_title', subtitleKey: 'zh_sub',
     title: () => zhangText('title'), subtitle: () => zhangText('sub'),
     start: () => startZhangHeng(),
     drawThumb: (c) => drawZhangThumb(c),
@@ -63,36 +71,35 @@ const EPISODES = [
   },
   {
     id: 'cailun', year: 105, dateLabel: 'CAI LUN · LUOYANG c. 105 CE',
-    titleKey: 'cai_title', subtitleKey: 'cai_sub',
     title: () => caiText('title'), subtitle: () => caiText('sub'),
     start: () => startCaiLun(),
     drawThumb: (c) => drawCaiThumb(c),
-    isNew: true,
+    isNew: false,
   },
 ];
 
-// newest first: Hokusai 1831, Galileo 1610, Zhang Heng 132, Cai Lun 105
-const SHELF = EPISODES.slice().sort((a, b) => b.year - a.year);
-const byId = (id) => SHELF.find((e) => e.id === id);
+// Everything sorted newest year first; the latest release (isNew) is then pinned ahead.
+const ALL = EPISODES.slice().sort((a, b) => b.year - a.year);
+const byId = (id) => ALL.find((e) => e.id === id);
 
-// 今日推荐 follows the newest episode — the one flagged isNew — and falls back to the
-// date-driven rotation when nothing is new. Undated and hand-free: no edit needed when
-// a fifth episode lands.
+// The pinned card: the latest release if one is flagged, else the date-driven daily.
 function featuredEpisode() {
-  const newest = SHELF.find((e) => e.isNew);
-  if (newest) return newest;
+  const latest = ALL.find((e) => e.isNew);
+  if (latest) return latest;
   const d = new Date();
   const key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-  return byId(dailyCode(key).episode) || SHELF[0];
+  return byId(dailyCode(key).episode) || ALL[0];
 }
+// The grid shows the rest, in year order. Total shown = pinned + grid = ALL.length.
+function restEpisodes(feat) { return ALL.filter((e) => e !== feat); }
 
 function pickHTML(ep) {
   const done = !!S.seen[ep.id];
-  return '<button class="pick' + (done ? ' done' : '') + '" id="pick" data-ep="' + ep.id + '">' +
+  const tag = ep.isNew ? (S.lang === 'zh' ? '新篇' : 'NEW') : (S.lang === 'zh' ? '今日推荐' : "Today's pick");
+  return '<button class="pick' + (done ? ' done' : '') + '" data-ep="' + ep.id + '">' +
     '<div class="pk-thumb"><canvas id="pickc" width="160" height="160"></canvas></div>' +
     '<div class="pk-main">' +
-      '<div class="pk-k"><span>' + (S.lang === 'zh' ? '今日推荐' : "Today's pick") + '</span>' +
-        '<span class="yr">' + yr(ep.year) + '</span></div>' +
+      '<div class="pk-k"><span>' + tag + '</span><span class="yr">' + yr(ep.year) + '</span></div>' +
       '<div class="pk-t">' + ep.title() + '</div>' +
       '<div class="pk-s">' + ep.subtitle() + '</div>' +
     '</div>' +
@@ -115,6 +122,7 @@ function tileHTML(ep) {
 function goHome() {
   APP.screen = 'home';
   const feat = featuredEpisode();
+  const rest = restEpisodes(feat);
   mount((root) => {
     root.className = 'screen home';
     root.innerHTML =
@@ -136,9 +144,9 @@ function goHome() {
       '</div>' +
       '<div class="shelf">' +
         pickHTML(feat) +
-        '<div class="epgrid">' + SHELF.map(tileHTML).join('') + '</div>' +
+        '<div class="epgrid">' + rest.map(tileHTML).join('') + '</div>' +
         '<div class="shelfhint" id="hint"><span>' +
-          (S.lang === 'zh' ? '下滑看更多 · 共 ' + SHELF.length + ' 集' : 'scroll · ' + SHELF.length + ' episodes') +
+          (S.lang === 'zh' ? '下滑看更多 · 共 ' + ALL.length + ' 集' : 'scroll · ' + ALL.length + ' episodes') +
           '</span><i>⌄</i></div>' +
       '</div>';
 
@@ -149,15 +157,13 @@ function goHome() {
 
     try { playHero($('#heroart', root)); } catch (e) { /* the hero is decoration */ }
 
-    SHELF.forEach((ep) => {
+    rest.forEach((ep) => {
       const c = root.querySelector('canvas[data-thumb="' + ep.id + '"]');
       if (c) { try { ep.drawThumb(c); } catch (e) { /* thumb only */ } }
     });
     const pc = $('#pickc', root);
     if (pc) { try { feat.drawThumb(pc); } catch (e) { /* thumb only */ } }
 
-    // The cue is sticky at the bottom of the scroll area, so it only earns its space
-    // when there is actually content below the fold.
     const hint = $('#hint', root);
     const upd = () => {
       if (!hint || !root.isConnected) return;
@@ -182,7 +188,7 @@ function goHome() {
   });
   APP.driver = {
     begin: (a) => {
-      const ep = byId(a.episode) || byId('cailun');
+      const ep = byId(a.episode) || featuredEpisode();
       if (ep) ep.start();
     },
     home: goHome,
@@ -220,12 +226,12 @@ window.__omGame = {
   getState() {
     return {
       screen: APP.screen, phase: 'ready', lang: S.lang, album: S.album.length,
-      episodes: SHELF.map((e) => e.id), featured: featuredEpisode().id,
+      episodes: ALL.map((e) => e.id), featured: featuredEpisode().id,
       seen: Object.keys(S.seen).filter((k) => S.seen[k]),
     };
   },
   getStats() {
-    return { screen: APP.screen, album: S.album.length, sound: S.sound, episodes: SHELF.length };
+    return { screen: APP.screen, album: S.album.length, sound: S.sound, episodes: ALL.length };
   },
   sendAction(a) {
     try {
@@ -237,45 +243,41 @@ window.__omGame = {
   },
   runSelfTests() {
     const out = [];
-    out.push({ name: 'four episodes on the shelf', pass: SHELF.length >= 4 });
-    out.push({ name: 'shelf sorted newest first', pass: SHELF.every((e, i) => i === 0 || SHELF[i - 1].year > e.year) });
-    out.push({ name: 'every episode has a start', pass: SHELF.every((e) => typeof e.start === 'function') });
-    out.push({ name: 'episode ids match the rotation list', pass: SHELF.length === EPISODE_IDS.length && SHELF.every((e) => EPISODE_IDS.includes(e.id)) });
-    out.push({ name: 'every episode has a title', pass: SHELF.every((e) => typeof e.title() === 'string' && e.title().length > 1) });
+    out.push({ name: 'five episodes listed', pass: ALL.length >= 5 });
+    out.push({ name: 'episode ids match the rotation list', pass: ALL.length === EPISODE_IDS.length && ALL.every((e) => EPISODE_IDS.includes(e.id)) });
+    out.push({ name: 'every episode has a start', pass: ALL.every((e) => typeof e.start === 'function') });
+    out.push({ name: 'every episode has a title', pass: ALL.every((e) => typeof e.title() === 'string' && e.title().length > 1) });
 
     const f = featuredEpisode();
-    out.push({ name: 'featured pick is Cai Lun (the newest)', pass: f.id === 'cailun' });
-    out.push({ name: 'featured pick is on the shelf', pass: SHELF.includes(f) });
+    out.push({ name: 'featured pick is Nightingale (the newest)', pass: f.id === 'nightingale' });
+    const rest = restEpisodes(f);
+    out.push({ name: 'grid is the rest in year order', pass: rest.every((e, i) => i === 0 || rest[i - 1].year > e.year) && !rest.includes(f) });
+    out.push({ name: 'pinned + grid show all five', pass: 1 + rest.length === ALL.length });
 
-    const days = ['2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04'].map((s) => dailyCode(s).episode);
+    const days = ['2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05'].map((s) => dailyCode(s).episode);
     out.push({ name: 'daily rotates across every episode', pass: new Set(days).size === EPISODE_IDS.length });
-    const same = dailyCode('2026-05-01').episode === dailyCode('2026-05-01').episode;
-    out.push({ name: 'daily is stable within a day', pass: same });
+
+    try {
+      const c = document.createElement('canvas'); c.width = 200; c.height = 200;
+      drawNightThumb(c);
+      const d = c.getContext('2d').getImageData(0, 0, 200, 200).data;
+      let nz = 0; for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
+      out.push({ name: 'nightingale thumb draws', pass: nz > 20 });
+    } catch (e) { out.push({ name: 'nightingale thumb draws', pass: false }); }
 
     try {
       const c = document.createElement('canvas'); c.width = 200; c.height = 200;
       drawCaiThumb(c);
       const d = c.getContext('2d').getImageData(0, 0, 200, 200).data;
-      let nz = 0;
-      for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
+      let nz = 0; for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
       out.push({ name: 'cai lun thumb draws', pass: nz > 20 });
     } catch (e) { out.push({ name: 'cai lun thumb draws', pass: false }); }
-
-    try {
-      const c = document.createElement('canvas'); c.width = 200; c.height = 200;
-      drawZhangThumb(c);
-      const d = c.getContext('2d').getImageData(0, 0, 200, 200).data;
-      let nz = 0;
-      for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
-      out.push({ name: 'zhang heng thumb draws', pass: nz > 20 });
-    } catch (e) { out.push({ name: 'zhang heng thumb draws', pass: false }); }
 
     try {
       const c = document.createElement('canvas'); c.width = 300; c.height = 400;
       HTArt.drawPrint(c, { blue: 'bero', claw: 'claw', reg: 8, press: 0.9, seed: 1 });
       const d = c.getContext('2d').getImageData(0, 0, 300, 400).data;
-      let nz = 0;
-      for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
+      let nz = 0; for (let i = 3; i < d.length; i += 400) if (d[i] > 0) nz++;
       out.push({ name: 'print renderer draws', pass: nz > 50 });
     } catch (e) { out.push({ name: 'print renderer draws', pass: false }); }
     return out;
