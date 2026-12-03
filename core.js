@@ -5,16 +5,25 @@ export const IMG = {
   print: './_shared-assets/1833510c-a5d0-4c10-9b44-de5921c3af48-69d3d784-a10c-46cc-8567-5a38b0ba3bb9.webp',
 };
 
-export const S = { lang: 'zh', sound: true, album: [], seen: {} };
+// English is the default language for a first visit, regardless of the browser locale.
+// Only the 中 / EN button changes it, and that choice is saved for later visits.
+export const S = { lang: 'en', sound: true, album: [], seen: {}, record: {}, langSet: false };
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) Object.assign(S, JSON.parse(raw));
 } catch (e) { /* first run */ }
 if (!Array.isArray(S.album)) S.album = [];
 if (!S.seen || typeof S.seen !== 'object') S.seen = {};
+if (!S.record || typeof S.record !== 'object') S.record = {};
+if (!S.langSet) S.lang = 'en';
+if (S.lang !== 'zh' && S.lang !== 'en') S.lang = 'en';
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* quota */ } }
 
-export const APP = { screen: 'home', driver: {} };
+// Switching language is a deliberate choice; remember it for later visits.
+export function setLang(lang) { S.lang = lang === 'zh' ? 'zh' : 'en'; S.langSet = true; save(); }
+export function toggleLang() { setLang(S.lang === 'zh' ? 'en' : 'zh'); return S.lang; }
+
+export const APP = { screen: 'home', driver: {}, ep: null, from: 'home' };
 export const nav = { home: () => {} };
 
 const view = document.getElementById('view');
@@ -411,6 +420,10 @@ window.addEventListener('pointerdown', () => A.boot(), { once: true });
 
 let current = null;
 
+// Every screen change mounts a new element. After it is in the tree we notify the shell,
+// which uses it to keep a per-chapter "you were here" note for the home page's
+// "continue journey" row. A shell that does not define the hook (the simulator, the
+// self-tests) simply skips it.
 export function mount(build) {
   const el = document.createElement('div');
   el.className = 'screen';
@@ -424,6 +437,7 @@ export function mount(build) {
     setTimeout(() => { if (prev.parentNode) prev.parentNode.removeChild(prev); }, 420);
   }
   requestAnimationFrame(() => el.classList.add('on'));
+  if (typeof window.__htProgress === 'function') { try { window.__htProgress(); } catch (e) { /* shell hook */ } }
   return el;
 }
 

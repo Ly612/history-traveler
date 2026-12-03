@@ -1,8 +1,9 @@
 // 历史旅人 — the home hero.
 //
 // A corridor of centuries: receding paper apertures, a warm glow at the far end, and
-// five era objects hung along the axis at different depths — nearest (bottom) is the
-// lantern of 1854, and the light is at 105, the furthest point you can still see.
+// six era objects hung along the axis at different depths — nearest (bottom) is the
+// lamp of 1854, then the punch-card of 1843, the wave of 1831, Jupiter of 1610, the
+// bronze vessel of 132, and the light at 105, the furthest point you can still see.
 // Dust drifts upward, always toward the light. Everything is drawn, nothing is loaded.
 
 export function playHero(canvas) {
@@ -58,6 +59,28 @@ export function playHero(canvas) {
     c.lineWidth = Math.max(0.8, 1 * s); c.stroke();
     c.fillStyle = 'rgba(255,246,226,' + Math.min(1, a + 0.25).toFixed(3) + ')';
     c.beginPath(); c.arc(0, -0.5 * s, 2.1 * s, 0, 7); c.fill();
+    c.restore();
+  }
+
+  // 1843 — a punch-card in the reader, threaded with a brass gear
+  function punchIcon(ox, oy, s, a) {
+    c.save(); c.translate(ox, oy);
+    c.rotate(-0.10);
+    c.strokeStyle = 'rgba(242,230,204,' + a.toFixed(3) + ')';
+    c.lineWidth = Math.max(0.8, 1.05 * s);
+    c.strokeRect(-11 * s, -6.4 * s, 22 * s, 12.8 * s);
+    // the bitten corner of a Jacquard card
+    c.strokeStyle = 'rgba(242,230,204,' + (a * 0.7).toFixed(3) + ')';
+    c.beginPath(); c.moveTo(-11 * s, 2.4 * s); c.lineTo(-6.4 * s, -6.4 * s); c.stroke();
+    c.fillStyle = 'rgba(232,201,138,' + a.toFixed(3) + ')';
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 5; k++) {
+      if (((r * 3 + k * 2) % 4) < 2) { c.beginPath(); c.arc((-7.6 + k * 3.9) * s, (-2.2 + r * 4.4) * s, Math.max(0.5, 0.75 * s), 0, 7); c.fill(); }
+    }
+    c.strokeStyle = 'rgba(232,201,138,' + (a * 0.9).toFixed(3) + ')';
+    c.lineWidth = Math.max(0.6, 0.8 * s);
+    c.beginPath();
+    for (let k = 0; k < 8; k++) { const an = k / 8 * 7; c.lineTo(9.5 * s + Math.cos(an) * 4.2 * s, 4.2 * s + Math.sin(an) * 4.2 * s); }
+    c.closePath(); c.stroke();
     c.restore();
   }
 
@@ -161,12 +184,14 @@ export function playHero(canvas) {
       c.strokeRect(cx - w / 2, y - h, w, h);
     }
 
-    // era objects, far to near — paper(105) → vessel(132) → jupiter(1610) → wave(1831) → lamp(1854)
+    // era objects, far to near — paper(105) → vessel(132) → jupiter(1610) → wave(1831) →
+    // punch-card(1843) → lamp(1854)
     const ERAS = [
-      { p: 0.92, icon: paperIcon },
-      { p: 0.70, icon: vesselIcon },
-      { p: 0.46, icon: jupiterIcon },
-      { p: 0.24, icon: waveIcon },
+      { p: 0.93, icon: paperIcon },
+      { p: 0.74, icon: vesselIcon },
+      { p: 0.53, icon: jupiterIcon },
+      { p: 0.33, icon: waveIcon },
+      { p: 0.18, icon: punchIcon },
       { p: 0.06, icon: lanternIcon },
     ];
     for (let i = 0; i < ERAS.length; i++) {

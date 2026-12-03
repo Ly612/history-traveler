@@ -1,11 +1,11 @@
 // 历史旅人 · History Traveler — historical data, scoring and a deterministic session
 // model of every episode (used by openmotion_game_simulate). The browser game imports
-// the night data, the scorers, the paper model, the Nightingale model and the daily code.
+// the night data, the scorers, the paper model, the Nightingale/Lovelace models and the daily code.
 
 export const meta = { minPlayers: 1, maxPlayers: 1, tickRate: 30, serverTick: true };
 
 // Stable episode ids. The daily question rotates across these, in this order.
-export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun', 'nightingale'];
+export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun', 'nightingale', 'lovelace'];
 
 export const config = {
   timeLimit: 1800,            // ticks before an idle session closes (60 s at 30 tps)
@@ -92,11 +92,6 @@ export function caiMetrics(state) {
 }
 
 /* ----------------------------------------------------- Nightingale (1854) */
-// Four states move together under scarcity; consequences land a week late; there is
-// no single score. Reform (改革延续) is gated by the records you keep — it mostly
-// grows late, at the data and committee stages, so ignoring records quietly caps it.
-// Five endings fall out of where the four states settle. nightingale.js imports all of
-// this so the browser and the simulator agree on cause and effect.
 
 export const NIGHT_AREAS = ['beds', 'water', 'kitchen', 'laundry', 'drain', 'register'];
 
@@ -106,7 +101,7 @@ export const NIGHT_MEASURES = {
   laundry:   { cost: 2, eff: { hygiene: 12, trust: -7 } },
   beds:      { cost: 2, eff: { hygiene: 10, survival: 10, capacity: -8 } },
   kitchen:   { cost: 2, eff: { survival: 16, hygiene: -2 } },
-  record:    { cost: 1, eff: { records: 18 } },   // reform payoff is deferred to the data stage
+  record:    { cost: 1, eff: { records: 18 } },
   nightcare: { cost: 2, eff: { survival: 14, trust: -8 } },
 };
 
@@ -143,25 +138,24 @@ export function nightJudge(t, verdict, clues) {
   const hasClue = t.clue ? clues.includes(t.clue) : false;
   const honest = t.clue ? (hasClue ? 'support' : 'cant') : 'verify';
   if (verdict === honest) return { trust: 5, reform: 1 };
-  if (verdict === 'support' && honest !== 'support') return { trust: -5 };   // overclaiming
-  return { trust: 1, reform: 1 };                                            // cautious
+  if (verdict === 'support' && honest !== 'support') return { trust: -5 };
+  return { trust: 1, reform: 1 };
 }
 
 export function nightClassify(card, bin, records) {
   const readable = records >= card.need;
   if (card.cat === 'unknown') return bin === 'unknown' ? { reform: 2 } : { reform: -2 };
-  if (!readable) return bin === 'unknown' ? { reform: 1 } : { reform: -2 };   // honest about a gap
+  if (!readable) return bin === 'unknown' ? { reform: 1 } : { reform: -2 };
   return bin === card.cat ? { reform: 5 } : { reform: -3 };
 }
 
-// Five endings, no single total score.
 export function nightEnding(s) {
   const h = s.hygiene, su = s.survival, tr = s.trust, rf = s.reform;
-  if (rf < 30) return 'unseen';                                              // 尚未看清的敌人
-  if (h >= 48 && su >= 48 && tr >= 48 && rf >= 48) return 'system';          // 从病房到制度
-  if (rf >= 52 && tr < 46) return 'testimony';                              // 数字留下证词
-  if (tr >= 50 && su >= 46 && rf < 52) return 'cared';                      // 被照顾的人
-  return 'lamp';                                                            // 一盏未燄的灯
+  if (rf < 30) return 'unseen';
+  if (h >= 48 && su >= 48 && tr >= 48 && rf >= 48) return 'system';
+  if (rf >= 52 && tr < 46) return 'testimony';
+  if (tr >= 50 && su >= 46 && rf < 52) return 'cared';
+  return 'lamp';
 }
 
 function nightInit() {
@@ -172,6 +166,44 @@ function nightInit() {
     materials: [], respond: null,
     states: { hygiene: 30, survival: 30, trust: 34, reform: 22, records: 20 },
     ending: null,
+  };
+}
+
+/* ------------------------------------------------------- Lovelace (1843) */
+// Not a craft and not a quiz: the player sequences punch-cards, traces how numbers
+// move between Store and Mill, finds the one mis-placed card by following a dependency
+// chain, makes the program loop, then imagines what else a machine could weave. Four
+// process metrics, no single score, and four non-ranked titles. The metrics and the
+// title function live here so lovelace.js and the simulator agree.
+
+export const LACE_IMAG = ['music', 'pattern', 'text'];
+
+function laceInit() {
+  return {
+    corr: 0,          // total corrections made (debug fix + any loop brake)
+    misreads: 0,      // cards left in the wrong place
+    traceUsed: false, // located the bug by following the dependency chain, not guessing
+    loopOk: null,
+    imagKind: null,
+    imagExplored: 0,  // distinct imagination kinds tried
+    demoOk: null, arranged: null,
+    order: 40, trace: 35, debug: 35, imag: 30,
+    title: null,
+  };
+}
+
+// Four non-ranked titles, checked most-specific first.
+export function lovelaceTitle(l) {
+  if (l.imagExplored >= 2) return 'weaver';               // 符号织梦者
+  if (l.corr >= 2) return 'patient';                      // 耐心调试者
+  if (l.traceUsed && l.debug >= 48) return 'tracer';      // 齿轮追踪者
+  return 'arranger';                                      // 卡片编排者
+}
+
+export function laceMetrics(l) {
+  return {
+    order: clampS(l.order), trace: clampS(l.trace),
+    debug: clampS(l.debug), imag: clampS(l.imag),
   };
 }
 
@@ -200,6 +232,7 @@ export function setup(ctx, players) {
     zhang: { align: null, records: [], dir: null, submit: null },
     cai: { opened: false, recipe: null, ps: 0, over: 0, form: null, press: 0, timing: 0, boost: null, pulls: [], pick: null },
     nite: nightInit(),
+    lace: laceInit(),
     phase: 'playing', result: null, score: 0, tick: ctx.tick, startTick: ctx.tick,
   };
 }
@@ -209,9 +242,9 @@ export function validateAction(state, playerId, action, ctx) {
   if (action.type === 'restart') return !!state.result;
   if (state.result) return false;
   const g = state.episode === 'galileo', h = state.episode === 'hokusai', z = state.episode === 'zhangheng';
-  const c = state.episode === 'cailun', nn = state.episode === 'nightingale';
+  const c = state.episode === 'cailun', nn = state.episode === 'nightingale', l = state.episode === 'lovelace';
   const sc = state.screen;
-  const N = state.nite;
+  const N = state.nite, L = state.lace;
   switch (action.type) {
     case 'begin': return EPISODE_IDS.includes(action.episode);
     case 'aim': return g && sc === 'galileo' && !state.aimed;
@@ -265,6 +298,16 @@ export function validateAction(state, playerId, action, ctx) {
     case 'nMaterial': return nn && sc === 'n_committee' && ['story', 'stats', 'cost'].includes(action.id)
       && (N.materials.includes(action.id) || N.materials.length < 2);
     case 'nRespond': return nn && sc === 'n_committee' && [0, 1, 2].includes(action.choice) && N.materials.length >= 2;
+    case 'lLoom': return l && sc === 'l_weave';
+    case 'lDemo': return l && sc === 'l_parts' && typeof action.ok === 'boolean';
+    case 'lArrange': return l && sc === 'l_arrange' && typeof action.ok === 'boolean';
+    case 'lRun': return l && sc === 'l_run';
+    case 'lDebug': return l && sc === 'l_debug' && typeof action.trace === 'boolean';
+    case 'lBrake': return l && sc === 'l_loop';
+    case 'lLoop': return l && sc === 'l_loop' && typeof action.ok === 'boolean';
+    case 'lImagine': return l && sc === 'l_imagine' && LACE_IMAG.includes(action.kind);
+    case 'lProject': return l && sc === 'l_imagine' && !!L.imagKind;
+    case 'lBind': return l && sc === 'l_sign';
     default: return false;
   }
 }
@@ -282,7 +325,7 @@ export function applyAction(state, playerId, action, ctx) {
     state.night += 1; state.aimed = false; state.tapped = [];
     state.screen = state.night >= GALILEO_NIGHTS.length ? 'judge' : 'galileo';
   };
-  const N = state.nite;
+  const N = state.nite, L = state.lace;
   switch (action.type) {
     case 'restart': return setup(ctx, [playerId]);
     case 'begin':
@@ -290,7 +333,8 @@ export function applyAction(state, playerId, action, ctx) {
       state.screen = action.episode === 'galileo' ? 'galileo'
         : action.episode === 'hokusai' ? 'register'
         : action.episode === 'zhangheng' ? 'level'
-        : action.episode === 'cailun' ? 'opening' : 'n_arrive';
+        : action.episode === 'cailun' ? 'opening'
+        : action.episode === 'nightingale' ? 'n_arrive' : 'l_weave';
       break;
     case 'aim': state.aimed = true; break;
     case 'tap':
@@ -456,6 +500,46 @@ export function applyAction(state, playerId, action, ctx) {
       state.result = 'win'; state.phase = 'win'; state.screen = 'n_ending';
       break;
     }
+    /* ---------- Lovelace ---------- */
+    case 'lLoom': state.screen = 'l_parts'; break;
+    case 'lDemo':
+      L.demoOk = action.ok;
+      if (action.ok) { L.order = clampS(L.order + 8); L.trace = clampS(L.trace + 8); }
+      else { L.misreads += 1; }
+      state.screen = 'l_arrange';
+      break;
+    case 'lArrange':
+      L.arranged = action.ok;
+      if (action.ok) L.order = clampS(L.order + 12);
+      else { L.order = clampS(L.order - 6); L.misreads += 1; }
+      state.screen = 'l_run';
+      break;
+    case 'lRun': state.screen = 'l_debug'; break;   // the preset wrong write-target surfaces
+    case 'lDebug':
+      L.corr += 1;
+      if (action.trace) { L.traceUsed = true; L.trace = clampS(L.trace + 10); L.debug = clampS(L.debug + 15); }
+      else { L.debug = clampS(L.debug + 3); }
+      state.screen = 'l_loop';
+      break;
+    case 'lBrake': L.corr += 1; break;              // stops a runaway loop; stays on the loop screen
+    case 'lLoop':
+      L.loopOk = action.ok;
+      if (action.ok) L.order = clampS(L.order + 8);
+      else { L.order = clampS(L.order - 4); L.misreads += 1; }
+      state.screen = 'l_imagine';
+      break;
+    case 'lImagine':
+      if (L.imagKind !== action.kind) { L.imagExplored += 1; L.imag = clampS(L.imag + (L.imagExplored === 1 ? 8 : 5)); }
+      L.imagKind = action.kind;
+      break;
+    case 'lProject': state.screen = 'l_sign'; break;
+    case 'lBind': {
+      L.title = lovelaceTitle(L);
+      const m = laceMetrics(L);
+      state.score = Math.round((m.order + m.trace + m.debug + m.imag) / 4);
+      state.result = 'win'; state.phase = 'win'; state.screen = 'l_ending';
+      break;
+    }
     default: break;
   }
   return state;
@@ -522,6 +606,18 @@ export function pilot(state) {
     if (s === 'n_committee') { if (N.materials.length < 2) { const want = ['stats', 'cost', 'story'].find(m => !N.materials.includes(m)); return { type: 'nMaterial', id: want }; } return { type: 'nRespond', choice: 1 }; }
     return null;
   }
+  if (state.episode === 'lovelace') {
+    const s = state.screen, L = state.lace;
+    if (s === 'l_weave') return { type: 'lLoom' };
+    if (s === 'l_parts') return { type: 'lDemo', ok: true };
+    if (s === 'l_arrange') return { type: 'lArrange', ok: true };
+    if (s === 'l_run') return { type: 'lRun' };
+    if (s === 'l_debug') return { type: 'lDebug', trace: false };
+    if (s === 'l_loop') return { type: 'lLoop', ok: true };
+    if (s === 'l_imagine') return L.imagKind ? { type: 'lProject' } : { type: 'lImagine', kind: 'music' };
+    if (s === 'l_sign') return { type: 'lBind' };
+    return null;
+  }
   if (state.screen === 'register') return { type: 'register', offset: 0 };
   if (state.screen === 'blue') return { type: 'blue', value: 'bero' };
   if (state.screen === 'carve') return { type: 'carve', value: 'claw' };
@@ -549,5 +645,5 @@ export function referenceRoute(episode) {
 }
 
 export function summarize(state) {
-  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, nite: state.nite, score: state.score, tick: state.tick };
+  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, nite: state.nite, lace: state.lace, score: state.score, tick: state.tick };
 }
