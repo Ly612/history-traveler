@@ -1,4 +1,4 @@
-# 历史旅人 — third episode + scrollable shelf
+/* 历史旅人 — third episode + scrollable shelf + QA feedback polish */
 
 /* ============================================================ home shelf */
 
@@ -40,6 +40,29 @@
   content: ""; width: 26px; height: 1px; background: rgba(238,226,201,.16);
 }
 
+/* ======================================================= hokusai register */
+/* QA P0: the two marks the paper must land on, drawn over the board. “Aligned” is
+   shown only when the paper's own marks reach these, and an arrow shows the way. */
+.hk .board { position: relative; }
+.hk .regtarget {
+  position: absolute; width: 16px; height: 16px; z-index: 2; pointer-events: none;
+  border-left: 1.5px solid rgba(226,192,122,.85); border-top: 1.5px solid rgba(226,192,122,.85);
+  transition: border-color .15s, box-shadow .15s;
+}
+.hk .regtarget.br { transform: rotate(180deg); }
+.hk .regtarget.hit { border-color: rgba(120,220,150,.95); box-shadow: 0 0 8px rgba(120,220,150,.5); }
+.hk .paperlayer { z-index: 3; transition: left .04s linear, top .04s linear; }
+.hk .regarrow {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0;
+  transition: opacity .2s; pointer-events: none;
+  border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+  border-left: 14px solid rgba(226,192,122,.92);
+  filter: drop-shadow(0 0 4px rgba(0,0,0,.5));
+}
+.hk .regok { color: #9fe6b4; }
+.hk .regok.on { animation: regpop .3s var(--ease); }
+@keyframes regpop { 0% { transform: translateX(-50%) scale(.6); } 100% { transform: translateX(-50%) scale(1); } }
+
 /* ============================================================= zhang heng */
 
 .zh { background: #0a0d12; color: var(--paper); }
@@ -79,6 +102,9 @@
 }
 .knob span { font-size: 10px; letter-spacing: .1em; color: rgba(238,226,201,.5); }
 .knob.glowing span { color: var(--gold-2); }
+/* QA P0: per-foot hint — which screw is high, under its label */
+.knob .kdir { font-size: 9px; letter-spacing: .04em; min-height: 12px; color: rgba(217,155,140,.9); transition: color .2s; }
+.knob .kdir.ok { color: rgba(140,214,160,.95); }
 
 .zh-meter { flex: 0 0 auto; margin: 12px 26px 0; height: 2px; background: rgba(238,226,201,.12); }
 .zh-meter i {
@@ -117,7 +143,7 @@
 .vessel .plumb { stroke: rgba(238,226,201,.4); stroke-width: 1; stroke-dasharray: 2 3; }
 .vessel .bob { fill: #e2c07a; }
 .vessel .zone { fill: none; stroke: rgba(226,192,122,.55); stroke-width: 1; stroke-dasharray: 3 4; }
-.vessel .zone.ok { stroke: rgba(226,192,122,.95); }
+.vessel .zone.ok { stroke: rgba(140,214,160,.95); stroke-dasharray: none; }
 .vessel .dlabel {
   font-family: "Songti SC","SimSun",serif; font-size: 11px; fill: rgba(238,226,201,.34);
   text-anchor: middle;
@@ -165,3 +191,23 @@
 .verdict { display: flex; gap: 10px; align-items: baseline; padding: 10px 0 6px; border-top: 1px solid rgba(25,23,19,.14); }
 .verdict b { font-family: var(--serif); font-size: 26px; font-weight: 400; }
 .verdict span { font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
+
+/* ====================================================== galileo aiming aid */
+/* QA P0: show the sky is draggable and whether Jupiter is getting closer. */
+.gx .sky { cursor: grab; }
+.gx .sky.grabbing { cursor: grabbing; }
+.gx .aimhint {
+  position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+  background: rgba(7,11,20,.6); border: 1px solid rgba(238,226,201,.2);
+  font: 400 10.5px/1 var(--sans); letter-spacing: .04em; color: rgba(238,226,201,.8);
+  pointer-events: none; transition: opacity .3s; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.gx .aimhint.hide { opacity: 0; }
+.gx .aimhint .hand { animation: handpan 1.8s ease-in-out infinite; }
+@keyframes handpan { 0%,100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+.gx .ring.near { border-color: rgba(226,192,122,.7); box-shadow: 0 0 22px rgba(226,192,122,.18) inset; }
+@media (prefers-reduced-motion: reduce) {
+  .gx .aimhint .hand { animation: none; }
+  .hk .regok.on { animation: none; }
+}

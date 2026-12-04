@@ -1,4 +1,4 @@
-// 历史旅人 · 第六篇 — 洛芭莱斯 · 第一段程序 / Ada Lovelace · The First Program (1843)
+// 历史旅人 · 第六篇 — 洛芙莱斯 · 第一段程序 / Ada Lovelace · The First Program (1843)
 //
 // You sequence punch-cards, watch a number move between Store and Mill, find the one
 // mis-placed card by following a dependency chain, make the program loop, then imagine
@@ -15,9 +15,9 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
 
 const T = {
   zh: {
-    title: '洛芭莱斯 · 第一段程序',
+    title: '洛芙莱斯 · 第一段程序',
     sub: '伦敦，1843。机器还没建成，她先写下它该怎样思考数字。',
-    bar: '洛芭莱斯 · 1843',
+    bar: '洛芙莱斯 · 1843',
     mOrder: '指令秩序', mTrace: '变量追踪', mDebug: '错误定位', mImag: '机器想象',
     step: '单步', cont: '连续', // run buttons
     next: '继续', done: '完成',
@@ -42,7 +42,9 @@ const T = {
     // 3 arrange
     a3Head: '把公式拆成步骤',
     a3Lead: 'Note G 草稿。把一条表达式拆成四个机器步骤（不要求你手算伯努利数）。',
-    a3Slots: '把卡排进四个步骤。方卡是变量，圆角是运算，燕尾是去向。',
+    a3Slots: '点一张卡，再点一个步骤位。方卡是变量，圆角是运算，燕尾是去向。',
+    a3Picked: '已选中「{c}」——现在点一个步骤位放进它。',
+    a3Empty: '先从下面选一张卡。',
     a3Target: '目标',
     a3Need: '每个步骤需要：变量 · 运算 · 去向。',
     a3Ok: '四个步骤排好了。',
@@ -61,6 +63,7 @@ const T = {
     a5Trace: '高亮依赖链',
     a5Chain: '结果 ← V6 ← V5 ← V4',
     a5Found: '这一步把结果存进了 V7，下一步却从 V6 取数。',
+    a5Expect: '预期：存入 V6 · 实际：存入 V7——轨迹在这里断了。',
     a5Fix: '把「存入 V7」换成「存入 V6」',
     a5Pick: '找到那张放错的去向卡。',
     a5Hint: '先看下一张卡要从哪个抽屉取数，再找是谁该把结果放进去。',
@@ -91,7 +94,7 @@ const T = {
     // 8 sign
     a8Head: '署名与发表',
     a8Lead: '按顺序装订三份文稿。',
-    doc_men: '梅纳布雷亚的原文', doc_tr: '洛芭莱斯的英译', doc_notes: 'A—G 注释与 Note G 操作表',
+    doc_men: '梅纳布雷亚的原文', doc_tr: '洛芙莱斯的英译', doc_notes: 'A—G 注释与 Note G 操作表',
     a8Order: '原文 → 译文 → 注释。点一份，再点装订位。',
     a8Cover: '封面署名 A.A.L.',
     a8Go: '发表',
@@ -103,11 +106,11 @@ const T = {
     tt_weaver: '符号织梦者', ts_weaver: '深入探索了机器处理数字之外的可能。',
     core: '机器还没有建成，程序却已经在纸上运行。',
     histT: '史实手记',
-    h1: '1843 年，洛芭莱斯翻译了梅纳布雷亚关于巴贝奇分析机的文章，并加上篇幅远超原文的 A—G 注释。Note G 里有一张计算伯努利数的操作表。',
+    h1: '1843 年，洛芙莱斯翻译了梅纳布雷亚关于巴贝奇分析机的文章，并加上篇幅远超原文的 A—G 注释。Note G 里有一张计算伯努利数的操作表。',
     h2: 'Store（仓库）存变量，Mill（磨坊）做运算，打孔卡控制操作与数据——这个打孔卡思想来自雅卡尔织机，她用「织出代数图案」来形容它。',
     h3: '分析机在两人生前并未完整建成，所以这里的运行是纸面推演，不是真机器已经启动。',
     h4: '「第一位程序员」这个称号仍有讨论：Note G 的操作表常被当作早期计算机程序的重要例子，但具体贡献如何划分，历史研究仍有争论。巴贝奇提供了分析机的设计、机械结构和程序草稿，这一点不应被抹去。',
-    h5: '游戏里的三个旋钮…——不，是四张纹样卡、四步操作表、单一的预设错误，都是为了能玩而做的简化。',
+    h5: '游戏里的四张纹样卡、四步操作表、单一的预设错误，都是为了能玩而做的简化。',
     // share
     shareTitle: '我让一台尚未建成的机器运行了',
     shareImag: (k) => ({ music: '音乐', pattern: '图案', text: '文字' }[k] || '音乐'),
@@ -140,7 +143,9 @@ const T = {
     a2Bad: 'The bead went to the wrong drawer. The result is there — just in the wrong place.',
     a3Head: 'Break the formula into steps',
     a3Lead: 'A Note G draft. Break one expression into four machine steps (you are not asked to compute Bernoulli numbers by hand).',
-    a3Slots: 'Arrange the cards into four steps. Square = variable, rounded = operation, dovetail = destination.',
+    a3Slots: 'Tap a card, then tap a step slot. Square = variable, rounded = operation, dovetail = destination.',
+    a3Picked: '“{c}” is selected — now tap a step slot to place it.',
+    a3Empty: 'Choose a card below first.',
     a3Target: 'Target',
     a3Need: 'Each step needs: variable · operation · destination.',
     a3Ok: 'The four steps are in order.',
@@ -157,6 +162,7 @@ const T = {
     a5Trace: 'Highlight the chain',
     a5Chain: 'result ← V6 ← V5 ← V4',
     a5Found: 'This step stored its result into V7, but the next step reads from V6.',
+    a5Expect: 'Expected: store into V6 · Actual: stored into V7 — the chain breaks here.',
     a5Fix: 'Replace “Store V7” with “Store V6”',
     a5Pick: 'Find the mis-placed destination card.',
     a5Hint: 'See which drawer the next card reads from, then find who should put the result there.',
@@ -400,15 +406,18 @@ export function startLovelace() {
     el.querySelectorAll('.bank .lcard').forEach((b) => b.addEventListener('click', () => {
       if (b.classList.contains('used')) return;
       sel = b; el.querySelectorAll('.bank .lcard').forEach((o) => o.classList.toggle('sel', o === b)); cardSnd();
+      // QA: say what to do with the card that is now selected
+      cueEl.textContent = z('a3Picked').replace('{c}', z(b.dataset.s));
     }));
     el.querySelectorAll('.stepslot').forEach((slot) => slot.addEventListener('click', () => {
-      if (!sel || slot.classList.contains('full')) { if (!sel) toast(z('a3Need')); return; }
+      if (!sel || slot.classList.contains('full')) { if (!sel) toast(z('a3Empty')); return; }
       const i = +slot.dataset.i;
       $('[data-sv="' + i + '"]', el).textContent = z(sel.dataset.s);
       slot.classList.add('full');
       if (sel.dataset.s !== steps[i]) ok = false;
       sel.classList.add('used'); sel.classList.remove('sel'); sel = null;
       placed++; gear(placed);
+      cueEl.textContent = placed >= 4 ? '' : z('a3Need');
       if (placed >= 4) { st.arranged = ok; cueEl.textContent = ok ? z('a3Ok') : z('a3Hint'); goEl.disabled = false; }
     }));
     goEl.addEventListener('click', () => { A.paper(); if (st.arranged) set({ order: 12 }); else { set({ order: -6 }); st.misreads++; } runProg(); });
@@ -547,7 +556,11 @@ export function startLovelace() {
       }));
     }
     drawTrace(); renderCards();
-    $('#traceb', el).addEventListener('click', () => { traced = true; drawTrace(); $('#traceb', el).disabled = true; cueEl.textContent = z('a5Found'); });
+    $('#traceb', el).addEventListener('click', () => {
+      traced = true; drawTrace(); $('#traceb', el).disabled = true;
+      // QA: show expected vs actual destination, not just “it broke”
+      cueEl.innerHTML = z('a5Found') + '<br><b>' + z('a5Expect') + '</b>';
+    });
     goEl.addEventListener('click', () => { A.paper(); loopStage(); });
     APP.driver = {
       lDebug: (a) => { st.corr += 1; if (a && a.trace) { st.traceUsed = true; set({ trace: 10, debug: 15 }); } else set({ debug: 3 }); loopStage(); },

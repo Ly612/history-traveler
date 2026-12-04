@@ -22,11 +22,12 @@ const dname = (i) => (S.lang === 'en' ? DIRS[i].en : DIRS[i].zh);
 const ZT = {
   zh: {
     title: '张衡 · 龙口落下',
-    sub: '洛阳，阳嘉元年。八条龙，八只蟾蜍，一个你听不见的远方。',
+    sub: '洛阳，阳嘉元年。八条龙，八只蟾蜀，一个你听不见的远方。',
     bar: '张衡 · 132',
     t1: '调平',
-    p1: '地动仪立在台基上。先把三条腿调平——让悬锤落进中间那个圈。',
+    p1: '地动仪立在台基上。先把三条腿调平——让悬锤落进中间那个圈。哪只腿偏高，那只旁边会标出来。',
     k1: '左前', k2: '右前', k3: '后',
+    kHigh: '↑ 偏高', kLow: '↓ 偏低', kOk: '✓ 平',
     cue0: '悬锤在偏。',
     cue1: '快了。稳住它。',
     cue2: '平了。别动。',
@@ -44,22 +45,22 @@ const ZT = {
     fLead: '尊身振了一下，声音很短。',
     fTap: '哪一龙吐了珠？点它。',
     fWrong: '口中还有珠。',
-    fRight: '空口。蟾蜍衔住了。',
+    fRight: '空口。蟾蜀衔住了。',
     fFoot: '一龙发机，而七首不动。',
     fGo: '寻其方面',
-    rHead: '奏报',
+    rHead: '奔报',
     rLead: '震在何方？',
     rSub: '寻其方面，乃知震之所在。',
     rFoot: '先指出方位。',
-    send: '上奏',
-    hold: '不奏',
+    send: '上奔',
+    hold: '不奔',
     mHead: '五日之后',
     mQuote: '「尝一龙机发而地不觉动，京师学者咸怪其无征。后数日驿至，果地震陇西，于是皆服其妙。」',
     mSrc: '《后汉书 · 张衡传》',
-    mOkIn: '你报的方位对了，也上了奏。陇西在洛阳西北——驿使一到，满朝都说这器灵。',
-    mOkOut: '方位对了，你没有上奏。驿使走后，这一页还在你手里。',
+    mOkIn: '你报的方位对了，也上了奔。陇西在洛阳西北——驿使一到，满朝都说这器灵。',
+    mOkOut: '方位对了，你没有上奔。驿使走后，这一页还在你手里。',
     mBadIn: (d) => '你报的是' + d + '。陇西在西北——器没骗你，是读数上错了那么一格。',
-    mBadOut: (d) => '你报的是' + d + '，也没上奏。五日之后驿使自陇西来，山摇地动，你已错过。',
+    mBadOut: (d) => '你报的是' + d + '，也没上奔。五日之后驿使自陇西来，山摇地动，你已错过。',
     take: '取下这一页',
     kept: '已收进手记',
     artT: '龙口落下',
@@ -67,12 +68,12 @@ const ZT = {
     origin: '这器的来历',
     sGrade: (g, v) => '评级 ' + g + ' · ' + v,
     rTitle: '阳嘉元年，他造了这台器。',
-    r1: '《后汉书》说：以精铜铸成，员径八尺，形似酒尊，中有都柱，倚行八道；外有八龙，首衔铜丸，下有蟾蜍，张口承之。',
-    r2: '如有地动，尊则振，龙机发而吐丸，蟾蜍衔之。虽一龙发机，而七首不动，寻其方面，乃知震之所在。',
+    r1: '《后汉书》说：以精铜铸成，员径八尺，形似酒尊，中有都柱，倦行八道；外有八龙，首衔铜丸，下有蟾蜀，张口承之。',
+    r2: '如有地动，尊则振，龙机发而吐丸，蟾蜀衔之。虽一龙发机，而七首不动，寻其方面，乃知震之所在。',
     r3: '它不是预测。龙口张开的时候，几百里外的地已经动过了。它比快马先到，这就是它的全部本事。',
     r4: '今天洛阳的台基上已经看不到它。你手里的这一页，是你自己调平、自己筛掉噪声、自己读数得来的。',
     evT: '史实边界',
-    ev1: '原器已不存，所有存世图像都是后人复原。「员径八尺」的尺寸、内部「都柱」「倚行八道」的具体构造，至今没有定论。游戏里的三个旋钮、八龙方位与驿使天数，是为了能玩而做的推演。',
+    ev1: '原器已不存，所有存世图像都是后人复原。「员径八尺」的尺寸、内部「都柱」「倦行八道」的具体构造，至今没有定论。游戏里的三个旋钮、八龙方位与驿使天数，是为了能玩而做的推演。',
     rightMark: '忽略',
     wrongMark: '误记',
   },
@@ -81,8 +82,9 @@ const ZT = {
     sub: 'Luoyang, first year of Yangjia. Eight dragons, eight toads, and a distance you cannot hear.',
     bar: 'ZHANG HENG · 132',
     t1: 'Level it',
-    p1: 'The instrument stands on its platform. Level the three feet until the plumb sits inside the ring.',
+    p1: 'The instrument stands on its platform. Level the three feet until the plumb sits inside the ring. Each foot shows whether it is high or low.',
     k1: 'front L', k2: 'front R', k3: 'back',
+    kHigh: '↑ high', kLow: '↓ low', kOk: '✓ level',
     cue0: 'The plumb is off.',
     cue1: 'Nearly. Hold it.',
     cue2: 'Level. Do not move.',
@@ -310,6 +312,14 @@ export function startZhangHeng() {
     return { x: x * 168, y: y * 168 };
   }
 
+  // How much each foot contributes to the current tilt: a positive value means raising
+  // this foot would worsen it (it is already too high). Used for the per-foot hint.
+  function footError(i) {
+    const v = tiltVec();
+    const ux = Math.cos(CORNERS[i]) * GAIN[i], uy = Math.sin(CORNERS[i]) * GAIN[i];
+    return (v.x * ux + v.y * uy);   // >0 → this foot is high, <0 → low
+  }
+
   /* ---------------------------------------------------------- stage 1 */
   function levelStage() {
     st.stage = 'level';
@@ -324,7 +334,7 @@ export function startZhangHeng() {
         '<div class="zh-knobs" id="knobs">' +
           [0, 1, 2].map((i) =>
             '<div class="knob" data-i="' + i + '"><div class="ktrack"><div class="kthumb"></div></div>' +
-            '<span>' + z('k' + (i + 1)) + '</span></div>').join('') +
+            '<span>' + z('k' + (i + 1)) + '</span><div class="kdir" data-dir="' + i + '"></div></div>').join('') +
         '</div>' +
         '<div class="zh-meter"><i id="mt"></i></div>' +
         '<div class="zh-cue" id="cue">' + z('cue0') + '</div>' +
@@ -334,6 +344,7 @@ export function startZhangHeng() {
 
     const stg = $('#stg', el), cue = $('#cue', el), go = $('#go', el), mt = $('#mt', el);
     const vt = $('#vtilt', stg), bob = $('#bob', stg), zone = $('#zone', stg);
+    const dirEls = [0, 1, 2].map((i) => el.querySelector('.kdir[data-dir="' + i + '"]'));
 
     function paint() {
       const v = tiltVec();
@@ -343,6 +354,14 @@ export function startZhangHeng() {
       const ok = mag < 20;
       if (zone) zone.classList.toggle('ok', ok);
       if (mt) mt.style.width = Math.max(0, Math.min(100, 100 - (mag / 168) * 100)) + '%';
+      // per-foot hint (QA P0): tell the player which screw is high or low
+      for (let i = 0; i < 3; i++) {
+        const e = footError(i);
+        const d = dirEls[i];
+        if (!d) continue;
+        if (ok) { d.textContent = z('kOk'); d.classList.add('ok'); }
+        else { d.textContent = e > 6 ? z('kHigh') : e < -6 ? z('kLow') : z('kOk'); d.classList.toggle('ok', Math.abs(e) <= 6); }
+      }
       return { mag, ok };
     }
 
@@ -810,7 +829,7 @@ function drawChronicle(c, st) {
   const dirTxt = st.dir == null ? '—' : dname(st.dir);
   x.fillText(en ? ('The shock was ' + dirTxt + '.') : ('震在' + dirTxt + '。'), 66, cy2 + 8);
   x.fillStyle = 'rgba(60,54,44,.55)'; x.font = '15px ' + sans;
-  x.fillText(st.submit ? (en ? 'A memorial was sent.' : '已奏。') : (en ? 'No memorial was sent.' : '未奏。'), 66, cy2 + 44);
+  x.fillText(st.submit ? (en ? 'A memorial was sent.' : '已奔。') : (en ? 'No memorial was sent.' : '未奔。'), 66, cy2 + 44);
   x.font = '13px ' + sans;
   x.fillStyle = st.dir === PERFECT ? 'rgba(60,54,44,.5)' : '#ac4230';
   x.fillText(st.dir === PERFECT

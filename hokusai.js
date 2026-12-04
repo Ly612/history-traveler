@@ -1,7 +1,7 @@
 // Episode 2 — Hokusai, Edo, c. 1831. Register, choose the blue, carve or not, press.
 
 import { scoreHokusai } from './logic.js';
-import { t, A, $, mount, bar, toast, saveArtifact, downloadCanvas, APP, nav } from './core.js';
+import { S, t, A, $, mount, bar, toast, saveArtifact, downloadCanvas, APP, nav } from './core.js';
 
 export function startHokusai() {
   APP.screen = 'hokusai';
@@ -17,6 +17,10 @@ export function startHokusai() {
   }
 
   function stepRegister() {
+    // The two L-marks the paper must land on are drawn as DOM targets over the board, at
+    // exactly the place the paper's own corner marks reach when it is centred — so
+    // “Aligned” is shown only when the two pairs of marks visibly coincide. (QA P0: the
+    // old build showed Aligned while the paper was still clearly off the marks.)
     const el = shell(
       '<div class="stage">' +
         '<div class="lead">' + t('hReg') + '</div>' +
@@ -26,13 +30,14 @@ export function startHokusai() {
             '<rect x="0" y="0" width="330" height="330" fill="#0c1220"/>' +
             '<path d="M18 300 C 40 240 44 170 78 120 C 108 76 150 60 190 66 C 220 70 232 88 224 104 C 216 120 196 122 184 112 C 174 104 178 92 188 90" fill="none" stroke="rgba(238,226,201,.42)" stroke-width="2"/>' +
             '<path d="M18 300 C 40 240 44 170 78 120" fill="none" stroke="rgba(238,226,201,.2)" stroke-width="10"/>' +
-            '<rect x="46" y="46" width="16" height="16" fill="none" stroke="rgba(201,162,75,.9)" stroke-width="1.4"/>' +
-            '<rect x="268" y="268" width="16" height="16" fill="none" stroke="rgba(201,162,75,.9)" stroke-width="1.4"/>' +
             '<text x="165" y="318" text-anchor="middle" font-size="9" fill="rgba(238,226,201,.25)" font-family="Georgia,serif">KEN-TO · 1831</text>' +
           '</svg>' +
+          '<div class="regtarget tl" id="tgtTL"></div>' +
+          '<div class="regtarget br" id="tgtBR"></div>' +
           '<div class="paperlayer" id="paper">' +
             '<div class="regmark" style="left:12px;top:12px"></div>' +
             '<div class="regmark" style="right:12px;bottom:12px;transform:rotate(180deg)"></div>' +
+            '<div class="regarrow" id="arrow"></div>' +
             '<div class="regok" id="regok">' + t('hRegOk') + '</div>' +
           '</div>' +
         '</div></div>' +
@@ -40,23 +45,48 @@ export function startHokusai() {
       '<div class="footpad"><button class="btn gold" id="go" disabled>' + t('hRegGo') + '</button></div>'
     );
     const board = $('#board', el), paper = $('#paper', el), okEl = $('#regok', el), go = $('#go', el);
+    const arrow = $('#arrow', el), tgtTL = $('#tgtTL', el), tgtBR = $('#tgtBR', el);
     const bw = board.getBoundingClientRect().width || 320;
     const pw = bw * 0.78;
     const perfect = (bw - pw) / 2;
-    let dx = perfect + (Math.random() > 0.5 ? 1 : -1) * (18 + Math.random() * 12);
-    let dy = perfect + (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 12);
+
+    // place the two targets where the paper's corner marks sit when aligned
+    const mk = 16;
+    tgtTL.style.left = (perfect + 12) + 'px'; tgtTL.style.top = (perfect + 12) + 'px';
+    tgtBR.style.left = (perfect + pw - 12 - mk) + 'px'; tgtBR.style.top = (perfect + pw - 12 - mk) + 'px';
+
+    let dx = perfect + (Math.random() > 0.5 ? 1 : -1) * (26 + Math.random() * 14);
+    let dy = perfect + (Math.random() > 0.5 ? 1 : -1) * (22 + Math.random() * 14);
+    const TOL = 10;   // honest, fair hit radius in board px
 
     function place() {
       paper.style.left = dx + 'px';
       paper.style.top = dy + 'px';
-      const d = Math.hypot(dx - perfect, dy - perfect);
-      const ok = d < 9;
-      if (ok && go.disabled) A.tone(720, 0.12, 'square', 0.02);
+      const ex = dx - perfect, ey = dy - perfect;   // signed offset from aligned
+      const d = Math.hypot(ex, ey);
+      const ok = d < TOL;
+      st.reg = Math.min(26, d);
       okEl.classList.toggle('on', ok);
       go.disabled = !ok;
-      st.reg = Math.min(26, d);
+      go.textContent = ok ? t('hRegGo') : t('hRegGo');
+      tgtTL.classList.toggle('hit', ok); tgtBR.classList.toggle('hit', ok);
+      // arrow points the way the paper must move to align (toward the marks)
+      if (ok || d < 2) { arrow.style.opacity = '0'; }
+      else {
+        arrow.style.opacity = '1';
+        arrow.style.transform = 'translate(-50%,-50%) rotate(' + (Math.atan2(-ey, -ex) * 180 / Math.PI) + 'deg)';
+      }
+      if (ok && go.disabled === false) { /* snap feel */ }
     }
-    place();
+    // first paint: snap feedback only once when it enters tolerance
+    let wasOk = false;
+    const place2 = () => {
+      place();
+      const nowOk = !go.disabled;
+      if (nowOk && !wasOk) A.tone(720, 0.12, 'square', 0.025);
+      wasOk = nowOk;
+    };
+    place2();
 
     let drag = false, lx = 0, ly = 0;
     paper.addEventListener('pointerdown', (e) => {
@@ -72,15 +102,19 @@ export function startHokusai() {
       const lim = bw - pw;
       dx = Math.max(-20, Math.min(lim + 20, dx));
       dy = Math.max(-20, Math.min(lim + 20, dy));
-      place();
+      place2();
     });
-    const up = () => { drag = false; paper.classList.remove('grabbing'); };
+    const up = () => {
+      drag = false; paper.classList.remove('grabbing');
+      // light magnetic snap when released near the marks
+      if (Math.hypot(dx - perfect, dy - perfect) < TOL + 7) { dx = perfect; dy = perfect; place2(); }
+    };
     paper.addEventListener('pointerup', up);
     paper.addEventListener('pointercancel', up);
 
-    go.addEventListener('click', () => { A.paper(); stepBlue(); });
+    go.addEventListener('click', () => { if (go.disabled) return; A.paper(); stepBlue(); });
     APP.driver = {
-      register: (a) => { dx = dy = perfect + (a.offset == null ? 0 : a.offset); place(); go.disabled = false; go.click(); },
+      register: (a) => { dx = perfect + (a.offset == null ? 0 : a.offset); dy = perfect; place2(); go.disabled = false; stepBlue(); },
     };
   }
 

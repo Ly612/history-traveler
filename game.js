@@ -95,7 +95,7 @@ function goHome() {
         (cont.length ? continueHTML(cont) : '') +
         recentHTML(recent) +
         '<button class="alllink" id="allBtn">' +
-          '<span class="al-t">' + pick('查看全部 ', 'View all ') + TOTAL + pick(' 篇', 'chapters') + ' <b>→</b></span>' +
+          '<span class="al-t">' + pick('按年代浏览全部 ', 'Browse all ') + TOTAL + pick(' 篇', ' by year') + ' <b>→</b></span>' +
           '<canvas class="al-tl" id="tlpre"></canvas>' +
         '</button>' +
         '<div class="shelfend">' + pick('每一篇独立成局 · 按故事发生的年份排列', 'Each chapter stands alone · ordered by the year each story happens') + '</div>' +
@@ -175,8 +175,11 @@ function continueHTML(list) {
 }
 
 function recentHTML(list) {
-  return '<div class="sec"><div class="sech"><span>' + pick('最近篇章', 'RECENT CHAPTERS') + '</span>' +
-      '<i>' + pick('按发布排序', 'by release') + '</i></div>' +
+  // QA: name the ordering so “Recent” (by release) is not read as contradicting the
+  // timeline below it (by historical year).
+  return '<div class="sec"><div class="sech"><span>' + pick('最近发布', 'RECENTLY RELEASED') + '</span>' +
+      '<i>' + pick('按发布顺序', 'by release') + '</i></div>' +
+    '<div class="sechint">' + pick('这里按发布先后；下方「按年代浏览」则是故事发生的年份。', 'Ordered by when each chapter shipped; the timeline below is ordered by when each story happened.') + '</div>' +
     '<div class="epgrid">' + list.map(tileHTML).join('') + '</div></div>';
 }
 
@@ -194,8 +197,8 @@ function tileHTML(ep) {
 // One chronological ruler. It sizes itself to its container × DPR and draws at CSS
 // pixel scale, so the year numerals stay sharp at any width.
 function drawTimeline(canvas, order) {
-  const cssW = Math.max(160, canvas.clientWidth || canvas.parentNode && canvas.parentNode.clientWidth || 300);
-  const cssH = 46;
+  const cssW = Math.max(160, canvas.clientWidth || (canvas.parentNode && canvas.parentNode.clientWidth) || 300);
+  const cssH = 52;
   const dpr = DPR();
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
@@ -206,37 +209,30 @@ function drawTimeline(canvas, order) {
   x.clearRect(0, 0, cssW, cssH);
 
   const W = cssW, H = cssH;
-  const yrs = order.map((e) => e.historicalYear);
-  const lo = Math.min.apply(null, yrs), hi = Math.max.apply(null, yrs);
-  const at = (e) => 20 + (W - 40) * ((e.historicalYear - lo) / (hi - lo || 1));
+  const n = order.length;
+  // evenly spaced nodes (QA: do not stretch by real year gaps — 1610→132 would tear open)
+  const step = (W - 40) / Math.max(1, n - 1);
+  const axisY = H * 0.66;
 
-  // axis
   x.strokeStyle = 'rgba(201,162,75,.46)';
   x.lineWidth = 1;
-  x.beginPath(); x.moveTo(12, H * 0.60); x.lineTo(W - 12, H * 0.60); x.stroke();
+  x.beginPath(); x.moveTo(20, axisY); x.lineTo(W - 20, axisY); x.stroke();
 
   const sorted = order.slice().sort((a, b) => a.historicalYear - b.historicalYear);
   x.textAlign = 'center';
   x.textBaseline = 'alphabetic';
-  sorted.forEach((e) => {
-    const px = at(e);
-    const last = px > W - 30;
-    x.fillStyle = e.isFeatured ? '#f0d79b' : 'rgba(232,206,150,.85)';
-    x.beginPath(); x.arc(px, H * 0.60, e.isFeatured ? 3.6 : 2.3, 0, 7); x.fill();
+  sorted.forEach((e, i) => {
+    const px = 20 + i * step;
+    x.fillStyle = e.isFeatured ? '#f0d79b' : 'rgba(232,206,150,.9)';
+    x.beginPath(); x.arc(px, axisY, e.isFeatured ? 3.8 : 2.6, 0, 7); x.fill();
     if (e.isFeatured) {
-      x.strokeStyle = 'rgba(226,192,122,.45)'; x.lineWidth = 1;
-      x.beginPath(); x.arc(px, H * 0.60, 6.4, 0, 7); x.stroke();
+      x.strokeStyle = 'rgba(226,192,122,.5)'; x.lineWidth = 1;
+      x.beginPath(); x.arc(px, axisY, 7, 0, 7); x.stroke();
     }
-    x.font = (e.isFeatured ? '600 ' : '') + '10px ui-monospace,Georgia,serif';
-    x.fillStyle = e.isFeatured ? '#f4e2b6' : 'rgba(238,226,201,.78)';
-    const label = String(e.historicalYear);
-    const lx = Math.max(16, Math.min(W - 16, px));
-    x.fillText(label, lx, H * 0.60 - 10);
-    if (e.yearNote) {
-      x.font = '8px ui-monospace,Georgia,serif';
-      x.fillStyle = 'rgba(238,226,201,.5)';
-      x.fillText('c.', lx - 12, H * 0.60 - 10);
-    }
+    x.font = (e.isFeatured ? '700 ' : '600 ') + '12.5px ui-monospace,Georgia,serif';
+    x.fillStyle = e.isFeatured ? '#f6e6ba' : 'rgba(240,222,186,.92)';
+    const label = e.yearNote === 'c.' ? 'c.' + e.historicalYear : String(e.historicalYear);
+    x.fillText(label, px, axisY - 12);
   });
 }
 
@@ -497,6 +493,10 @@ window.__omGame = {
       return typeof a === 'string' && a.length > 1 && typeof b === 'string' && b.length > 1;
     }));
     ok('every chapter has a route and a duration', EPISODES.every((e) => e.route === '#/chapters/' + e.slug && e.duration > 0));
+    ok('year label localises for early-CE chapters', (function () {
+      const l = S.lang; S.lang = 'zh'; const z = byEpisodeId('zhangheng').yearText(); S.lang = 'en'; const en = byEpisodeId('zhangheng').yearText(); S.lang = l;
+      return z.indexOf('公元') === 0 && en.indexOf('CE') > 0;
+    })());
     ok('every chapter has a valid theme', EPISODES.every((e) => Array.isArray(e.themes) && e.themes.length >= 1 && e.themes.every((x) => THEMES.some((s) => s.id === x))));
     ok('every chapter has a region and an era', EPISODES.every((e) => REGIONS.some((r) => r.id === e.region) && ERAS.some((r) => r.id === e.era)));
 
@@ -516,7 +516,7 @@ window.__omGame = {
     ok('Lovelace sits in her real 1843 place', a.findIndex((e) => e.id === 'lovelace') === 1);
 
     ok('filter: Europe keeps three chapters', filterEpisodes({ region: 'europe' }).length === 3);
-    ok('filter: ancient China keeps two chapters', filterEpisodes({ region: 'ancient', region: 'china' }).length === 2);
+    ok('filter: ancient China keeps two chapters', filterEpisodes({ era: 'ancient', region: 'china' }).length === 2);
     ok('filter: medicine keeps only Nightingale', filterEpisodes({ theme: 'medicine' }).map((e) => e.id).join() === 'nightingale');
     ok('filters intersect', filterEpisodes({ era: 'modern', region: 'china' }).length === 0);
     ok('filters keep archive order', filterEpisodes({ region: 'europe' }).map((e) => e.id).join() === 'nightingale,lovelace,galileo');

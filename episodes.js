@@ -45,7 +45,14 @@ export const eraName = (id) => nameOf(ERAS, id);
 export const regionName = (id) => nameOf(REGIONS, id);
 export const themeName = (id) => nameOf(THEMES, id);
 
-const yr = (y) => (y >= 1000 ? '' + y : y + ' CE');
+// Localised year label (QA: early-CE years should not read as a bare, ambiguous number).
+//   English : 1610        · 132 CE     · c. 105 CE
+//   Chinese : 1610 年     · 公元 132 年 · 约公元 105 年
+const yr = (y, note) => {
+  if (en()) return (note === 'c.' ? 'c. ' : '') + (y >= 1000 ? '' + y : y + ' CE');
+  if (y >= 1000) return (note === 'c.' ? '约 ' : '') + y + ' 年';
+  return (note === 'c.' ? '约公元 ' : '公元 ') + y + ' 年';
+};
 export const yearLabel = yr;
 
 /* ------------------------------------------------------- thumbnails */
@@ -157,7 +164,7 @@ export const EPISODES = raw.map((e) => ({
   // convenience: person / note in the current language
   get personName() { return en() ? e.person.en : e.person.zh; },
   get note() { return en() ? e.personNote.en : e.personNote.zh; },
-  yearText() { return (e.yearNote ? e.yearNote + ' ' : '') + yr(e.historicalYear); },
+  yearText() { return yr(e.historicalYear, e.yearNote); },
 }));
 
 export const bySlug = (slug) => EPISODES.find((e) => e.slug === slug) || EPISODES.find((e) => e.id === slug);
