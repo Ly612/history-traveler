@@ -1,16 +1,55 @@
 // Episode 1 — Galileo, Padua, January 1610.
-// Aim, ink what you see, lay last night's sketch over tonight's sky, circle a guess on
-// night five, find the second point yourself on night six, then argue from two sketches.
+//
+// Iteration per design/GALILEO_ITERATION_SPEC.md, Phase 1 (playability):
+//   • one AIM config drives both the drawing and the pass/fail test, so “visually inside
+//     the ring” and “locked” can never disagree; snap on approach, no pixel hunting;
+//   • the coach mark names the object and the goal; the ring, the Jupiter sprite, the
+//     steady meter and the lock tone all read the same normalised proximity value;
+//   • the moon hit area is 46px even though the dot stays small;
+//   • the main button always shows *why* it is disabled.
 
 import { GALILEO_NIGHTS as N } from './logic.js';
 import { S, t, A, $, mount, bar, toast, saveArtifact, downloadCanvas, APP, nav } from './core.js';
 
 const LAST = N.length - 1;
 const WAGER_NIGHT = 4;
-const FIRST6 = 'c';   // the point that is there when night six opens (same side as night five's)
+const FIRST6 = 'c';   // the point that is there when night six opens
 const SECOND6 = 'b';  // the one the player has to notice: across Jupiter, faint
 const yoff = (id) => (id === 'b' ? 5 : id === 'c' ? -4 : 0);
 const dateOf = (n) => (S.lang === 'en' ? n.en.replace(' 1610', '') : n.label.replace('1610 · I · ', '1月') + '日');
+
+// Copy that only this chapter needs, kept here so core.js stays untouched.
+const X = {
+  zh: {
+    whyAim: '先把木星拖进圆环，停稳。',
+    whyTap: '点亮至少一个光点，再记下今夜。',
+    whyReady: (n) => '已记录 ' + n + ' 个光点。',
+    whyWait: '再看一会儿——也许还有一点会浮现。',
+    tappedOne: '已记下一点。可以记下今夜，也可以接着找。',
+  },
+  en: {
+    whyAim: 'Bring Jupiter into the ring and hold it steady.',
+    whyTap: 'Tap at least one point, then record the night.',
+    whyReady: (n) => n + ' point' + (n > 1 ? 's' : '') + ' inked.',
+    whyWait: 'Keep watching — another point may still emerge.',
+    tappedOne: 'One inked. Record the night, or keep looking.',
+  },
+};
+const T2 = (k, ...a) => {
+  const v = X[S.lang === 'en' ? 'en' : 'zh'][k];
+  return typeof v === 'function' ? v(...a) : v;
+};
+
+// One source of truth for aiming. Radius is in eyepiece px, so it scales with the phone
+// and the ring is drawn at exactly lockRadius.
+const GALILEO_AIM = {
+  lockRadius: 58,     // inside this → the steady meter fills and the lock completes
+  snapRadius: 80,     // inside this, on release the sky eases the last stretch in for you
+  holdMs: 700,        // how long it must stay inside lockRadius
+};
+
+const MOON_TAP = 46;    // moon button size, CSS px
+const MOON_NEAR = 52;   // forgiving radius for a tap that lands near, not on, the dot
 
 function sketch(n, r) {
   const cx = 120, y = 24, u = 22;
@@ -40,6 +79,7 @@ export function startGalileo() {
     night: 0, phase: 'aim', taps: {}, records: {}, vis: {},
     wager: null, claim: null, evidence: [], answer: null, revealed: false, overlay: false,
     tx: 0, ty: 0, jx: 0, jy: 0, lock: 0, drift: 0, lastT: 0, moved: false,
+    away: 0, taughtTap: false,
   };
   let port = 340, looping = false, dragging = false, lastX = 0, lastY = 0;
   const moonEls = {};
@@ -48,17 +88,19 @@ export function startGalileo() {
     root.className = 'screen gx';
     root.innerHTML =
       '<div class="nightbar" id="nb"></div>' +
-      '<div class="skywrap"><div class="sky"><div class="inner"></div></div>' +
+      '<div class="skywrap"><div class="sky" tabindex="0" role="application" aria-label="sky"><div class="inner"></div></div>' +
         '<div class="eyepiece"><div class="ring"></div><div class="cross"></div><div class="ghost" id="ghost"></div></div>' +
         '<div class="steady"><i></i></div>' +
         '<div class="skyhint"></div>' +
-        '<div class="aimhint" id="aimhint"><span class="hand">✋</span><span id="aimtxt"></span></div>' +
+        '<div class="aimhint" id="aimhint" aria-live="polite"><span class="hand">✋</span><span id="aimtxt"></span></div>' +
+        '<div class="aimarrow" id="aimarrow" aria-hidden="true">➤</div>' +
         '<div class="cloudveil"></div>' +
         '<div class="note" id="note" hidden></div>' +
       '</div>' +
       '<div class="chiprow"><button class="chip" id="ov" hidden></button></div>' +
       '<div class="railstrip"><div class="rail"><div class="axis"></div><div class="jup"></div></div></div>' +
       '<div class="ledger" id="ledger"></div>' +
+      '<div class="why" id="why" aria-live="polite"></div>' +
       '<div class="footpad"><button class="btn gold" id="mainBtn" disabled></button></div>';
     bar(root, t('gxBar'), { dark: true });
   });
@@ -67,13 +109,23 @@ export function startGalileo() {
   const steadyEl = $('.steady', el), hintEl = $('.skyhint', el), railEl = $('.rail', el);
   const mainBtn = $('#mainBtn', el), ledger = $('#ledger', el), veil = $('.cloudveil', el);
   const ghostEl = $('#ghost', el), noteEl = $('#note', el), ovBtn = $('#ov', el);
-  const aimHint = $('#aimhint', el), aimTxt = $('#aimtxt', el);
+  const aimHint = $('#aimhint', el), aimTxt = $('#aimtxt', el), aimArrow = $('#aimarrow', el), whyEl = $('#why', el);
 
   const measure = () => { const r = skyEl.getBoundingClientRect(); if (r.width > 120) port = r.width; };
   measure();
   window.addEventListener('resize', measure);
   const scale = () => port * 0.072;                       // px per Jupiter diameter in the eyepiece
   const railUnit = () => (railEl.getBoundingClientRect().width || port) * 0.5 / 6.5;
+  const radiusScale = () => Math.max(0.7, Math.min(1.25, port / 340));
+
+  // The ring is drawn at exactly lockRadius so the visual target IS the test.
+  function sizeRing() {
+    const r = GALILEO_AIM.lockRadius * 2 * radiusScale();
+    ringEl.style.width = r + 'px'; ringEl.style.height = r + 'px';
+    ringEl.style.margin = (-r / 2) + 'px 0 0 ' + (-r / 2) + 'px';
+  }
+  sizeRing();
+  window.addEventListener('resize', sizeRing);
 
   innerEl.style.cssText = 'position:absolute;width:300%;height:300%;left:-100%;top:-100%';
   (function stars() {
@@ -96,30 +148,42 @@ export function startGalileo() {
   const applyTransform = () => { innerEl.style.transform = 'translate(' + st.tx + 'px,' + st.ty + 'px)'; };
   const setHint = (txt) => { hintEl.textContent = txt; };
   const alive = () => el.isConnected;
+  const dist = () => Math.hypot(st.jx + st.tx, st.jy + st.ty);   // 0 = Jupiter exactly centred
+  const prox = () => Math.max(0, Math.min(1, 1 - dist() / (port * 0.5)));  // 1 = centred, 0 = far
 
-  // QA P0: while aiming, say whether Jupiter is getting closer to the ring, and hide the
-  // “drag the sky” coach mark once the player starts dragging.
-  function aimFeedback() {
-    if (st.phase !== 'aim') { aimHint.classList.add('hide'); return; }
-    const dist = Math.hypot(st.jx + st.tx, st.jy + st.ty);   // 0 = Jupiter centred in the ring
-    const near = dist < 70;
-    ringEl.classList.toggle('near', dist < 40);
-    if (!st.moved) {
-      aimHint.classList.remove('hide');
-      aimTxt.textContent = S.lang === 'en' ? 'Drag the sky' : '拖动星空';
-    } else {
-      aimHint.classList.remove('hide');
-      aimTxt.textContent = dist < 34
-        ? (S.lang === 'en' ? 'Hold it steady' : '稳住')
-        : near
-          ? (S.lang === 'en' ? 'Closer…' : '快了…')
-          : (S.lang === 'en' ? 'Bring Jupiter to the ring' : '把木星拖进圆环');
-    }
+  const setWhy = (txt) => { whyEl.textContent = txt || ''; };
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* no haptics */ } };
+
+  // Drives ring glow, Jupiter clarity and the coach text from one proximity value.
+  function feedback() {
+    const d = dist(), p = prox(), r = GALILEO_AIM.lockRadius * radiusScale();
+    ringEl.classList.toggle('near', d < r * 2.2);
+    ringEl.classList.toggle('lock', d < r);
+    jup.style.opacity = (0.35 + 0.65 * p).toFixed(2);
+    jup.style.filter = 'blur(' + (2.4 * (1 - p)).toFixed(2) + 'px) brightness(' + (0.7 + 0.5 * p).toFixed(2) + ')';
+
+    if (st.phase !== 'aim') { aimHint.classList.add('hide'); aimArrow.classList.remove('on'); return; }
+    aimHint.classList.remove('hide');
+    const inside = d < r;
+    if (!st.moved) { aimTxt.textContent = S.lang === 'en' ? 'Drag the sky' : '拖动星空'; }
+    else if (inside) { aimTxt.textContent = S.lang === 'en' ? 'Hold it steady' : '稳住'; }
+    else if (p > 0.78) { aimTxt.textContent = S.lang === 'en' ? 'Closer…' : '快了…'; }
+    else { aimTxt.textContent = S.lang === 'en' ? 'Bring Jupiter into the ring' : '把木星拖进圆环'; }
+
+    // A direction arrow, drawn on Jupiter itself, only after two moves made it worse.
+    if (st.away >= 2 && !inside) {
+      const ax = st.jx + st.tx, ay = st.jy + st.ty;
+      const ang = Math.atan2(-ay, -ax) * 180 / Math.PI;
+      aimArrow.style.left = 'calc(50% + ' + ax + 'px)';
+      aimArrow.style.top = 'calc(50% + ' + ay + 'px)';
+      aimArrow.style.transform = 'translate(-50%,-50%) rotate(' + ang + 'deg)';
+      aimArrow.classList.add('on');
+    } else aimArrow.classList.remove('on');
   }
 
   function layoutSky() {
-    st.jx = (Math.random() > 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.12) * port;
-    st.jy = (Math.random() > 0.5 ? 1 : -1) * (0.16 + Math.random() * 0.1) * port;
+    st.jx = (Math.random() > 0.5 ? 1 : -1) * (0.30 + Math.random() * 0.10) * port;
+    st.jy = (Math.random() > 0.5 ? 1 : -1) * (0.18 + Math.random() * 0.10) * port;
     st.tx = 0; st.ty = 0;
     st.drift = (Math.random() > 0.5 ? 1 : -1) * 0.022 * port;
     jup.style.left = 'calc(50% + ' + st.jx + 'px)';
@@ -192,13 +256,27 @@ export function startGalileo() {
     railEl.querySelectorAll('.dot').forEach((d) => d.remove());
     st.vis = {};
   }
+
+  // Every point is a real button with its own listener. The dot inside stays 9px, the
+  // button is 46px, and a hidden point is not clickable at all (pointer-events:none in CSS).
+  // Nothing here depends on the sky's fallback hit test, so a tap on the dot always lands.
   function placeMoons(night) {
     clearMoons();
     night.moons.forEach((m) => {
-      const d = document.createElement('div');
+      const d = document.createElement('button');
       d.className = 'moon';
+      d.type = 'button';
+      d.setAttribute('aria-label', 'Moon ' + m.id);
+      d.style.width = MOON_TAP + 'px'; d.style.height = MOON_TAP + 'px';
+      d.style.margin = (-MOON_TAP / 2) + 'px 0 0 ' + (-MOON_TAP / 2) + 'px';
       d.style.left = 'calc(50% + ' + (st.jx + m.x * scale()) + 'px)';
       d.style.top = 'calc(50% + ' + (st.jy + yoff(m.id)) + 'px)';
+      d.dataset.id = m.id;
+      d.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        tapMoon(m.id);
+      });
       innerEl.appendChild(d);
       moonEls[m.id] = d;
     });
@@ -209,6 +287,7 @@ export function startGalileo() {
     st.vis[id] = true;
     if (slow) d.classList.add('slow');
     requestAnimationFrame(() => d.classList.add('on'));
+    if (slow) setTimeout(() => { if (d) d.classList.add('pulse'); }, 800);
   }
   function emergeSecond() {
     if (!alive() || st.night !== LAST || st.phase !== 'measure') return;
@@ -216,11 +295,25 @@ export function startGalileo() {
   }
 
   function updateMain() {
-    if (st.phase !== 'measure') return;
+    if (st.phase === 'cloud') return;
     const n = Object.keys(st.taps).length;
-    if (st.night === LAST && !st.revealed) { mainBtn.disabled = true; mainBtn.textContent = t('look'); return; }
+    if (st.phase === 'aim' || st.phase === 'locked') {
+      mainBtn.disabled = true;
+      mainBtn.textContent = t('rec');
+      setWhy(T2('whyAim'));
+      return;
+    }
+    if (st.phase !== 'measure') return;
+    // Night six: the night is not over until the second point has been noticed and inked.
+    // logic.js requires the same two taps, so browser and simulator agree.
+    if (st.night === LAST && !st.revealed) {
+      mainBtn.disabled = true; mainBtn.textContent = t('look');
+      setWhy(T2('whyWait'));
+      return;
+    }
     mainBtn.disabled = n === 0;
     mainBtn.textContent = n ? t('recN', n) : t('rec');
+    setWhy(n ? T2('whyReady', n) : T2('whyTap'));
   }
 
   function tapMoon(id) {
@@ -230,8 +323,12 @@ export function startGalileo() {
     if (!m) return;
     st.taps[id] = true;
     A.ink();
-    moonEls[id].classList.remove('slow');
-    moonEls[id].classList.add('ink');
+    buzz(12);
+    if (moonEls[id]) {
+      moonEls[id].classList.remove('slow');
+      moonEls[id].classList.remove('pulse');
+      moonEls[id].classList.add('ink');
+    }
     const rd = document.createElement('div');
     rd.className = 'dot ink';
     rd.style.left = 'calc(50% + ' + (m.x * railUnit()) + 'px)';
@@ -245,6 +342,7 @@ export function startGalileo() {
       setHint(t('sameQ'));
       ovBtn.classList.add('pulse');
     }
+    if (!st.taughtTap && count === 1) { st.taughtTap = true; setHint(T2('tappedOne')); }
     updateMain();
   }
 
@@ -260,13 +358,17 @@ export function startGalileo() {
     N[LAST].moons.forEach((m, i) => {
       setTimeout(() => { if (alive() && st.night === LAST && st.phase === 'measure') showMoon(m.id, true); }, 900 + i * 500);
     });
+    updateMain();
   }
 
+  // Fallback for a tap that lands beside a point rather than on it. The button handler
+  // above is the primary path; this only runs when the target is the sky itself.
   skyEl.addEventListener('click', (e) => {
     if (st.phase !== 'measure') return;
+    if (e.target.closest && e.target.closest('.moon')) return;
     const r = skyEl.getBoundingClientRect();
     const ox = e.clientX - (r.left + r.width / 2), oy = e.clientY - (r.top + r.height / 2);
-    let best = null, bd = 30;
+    let best = null, bd = MOON_NEAR;
     N[st.night].moons.forEach((m) => {
       if (!st.vis[m.id] || st.taps[m.id]) return;
       const d = Math.hypot(ox - m.x * scale(), oy - yoff(m.id));
@@ -286,13 +388,14 @@ export function startGalileo() {
       st.ty = Math.max(-lim, Math.min(lim, st.ty + st.drift * 0.4 * dt));
       applyTransform();
     }
-    const inside = Math.hypot(st.jx + st.tx, st.jy + st.ty) < 34;
-    st.lock = inside ? Math.min(1.2, st.lock + dt) : Math.max(0, st.lock - dt * 1.6);
+    const r = GALILEO_AIM.lockRadius * radiusScale();
+    const inside = dist() < r;
+    if (inside) st.lock = Math.min(1.2, st.lock + dt * (1000 / GALILEO_AIM.holdMs));
+    else st.lock = Math.max(0, st.lock - dt * 2.2);
     steadyEl.classList.toggle('on', st.lock > 0.02);
-    steadyEl.firstElementChild.style.width = Math.min(100, (st.lock / 1.15) * 100) + '%';
-    ringEl.classList.toggle('lock', inside);
-    aimFeedback();
-    if (st.lock >= 1.15) { looping = false; lockOn(); return; }
+    steadyEl.firstElementChild.style.width = Math.min(100, Math.min(1, st.lock) * 100) + '%';
+    feedback();
+    if (st.lock >= 1) { looping = false; lockOn(); return; }
     requestAnimationFrame(loop);
   }
   function startLoop() { if (!looping) { looping = true; st.lastT = 0; requestAnimationFrame(loop); } }
@@ -301,8 +404,10 @@ export function startGalileo() {
     if (st.phase !== 'aim') return;
     st.phase = 'locked';
     aimHint.classList.add('hide');
+    aimArrow.classList.remove('on');
     steadyEl.classList.remove('on');
     A.tone(660, 0.5, 'sine', 0.04);
+    buzz(25);
     ringEl.classList.add('lock');
     const sx = st.tx, sy = st.ty, tgx = -st.jx, tgy = -st.jy, t0 = performance.now();
     (function ease() {
@@ -324,7 +429,7 @@ export function startGalileo() {
       setHint(t('n6hint'));
       setTimeout(emergeSecond, 5200);
     } else {
-      night.moons.forEach((m) => showMoon(m.id));
+      night.moons.forEach((m, i) => setTimeout(() => showMoon(m.id), i * 180));
       setHint(night.moons.length === 1 ? t('one') : t('tap'));
     }
     renderOverlay();
@@ -337,20 +442,54 @@ export function startGalileo() {
     st.moved = true;
     skyEl.classList.add('grabbing');
     lastX = e.clientX; lastY = e.clientY;
-    try { skyEl.setPointerCapture(e.pointerId); } catch (err) {}
+    try { skyEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
   });
   skyEl.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const lim = port * 0.5;
+    const before = dist();
     st.tx = Math.max(-lim, Math.min(lim, st.tx + e.clientX - lastX));
     st.ty = Math.max(-lim, Math.min(lim, st.ty + e.clientY - lastY));
     lastX = e.clientX; lastY = e.clientY;
     applyTransform();
-    aimFeedback();
+    const after = dist();
+    if (after > before + 3) st.away += 1; else if (after < before - 3) st.away = 0;
+    feedback();
   });
-  const endDrag = () => { dragging = false; skyEl.classList.remove('grabbing'); };
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false; skyEl.classList.remove('grabbing');
+    if (st.phase !== 'aim') return;
+    // snap on release when close enough: the instrument helps, no pixel hunting
+    const r = GALILEO_AIM.snapRadius * radiusScale();
+    if (dist() < r) {
+      const sx = st.tx, sy = st.ty, tgx = -st.jx, tgy = -st.jy, t0 = performance.now();
+      (function snap() {
+        const k = Math.min(1, (performance.now() - t0) / 220), e = 1 - Math.pow(1 - k, 3);
+        st.tx = sx + (tgx - sx) * e; st.ty = sy + (tgy - sy) * e;
+        applyTransform();
+        if (k < 1) requestAnimationFrame(snap); else feedback();
+      })();
+    }
+  };
   skyEl.addEventListener('pointerup', endDrag);
   skyEl.addEventListener('pointercancel', endDrag);
+
+  // keyboard aiming
+  skyEl.addEventListener('keydown', (e) => {
+    if (st.phase !== 'aim') return;
+    const step = 16;
+    let dx = 0, dy = 0;
+    if (e.key === 'ArrowLeft') dx = step; else if (e.key === 'ArrowRight') dx = -step;
+    else if (e.key === 'ArrowUp') dy = step; else if (e.key === 'ArrowDown') dy = -step;
+    else return;
+    e.preventDefault();
+    st.moved = true;
+    const lim = port * 0.5;
+    st.tx = Math.max(-lim, Math.min(lim, st.tx + dx));
+    st.ty = Math.max(-lim, Math.min(lim, st.ty + dy));
+    applyTransform(); feedback();
+  });
 
   /* ---- recording, the wager, moving on ---- */
   mainBtn.addEventListener('click', () => {
@@ -372,6 +511,7 @@ export function startGalileo() {
   function showWager() {
     st.phase = 'wager';
     mainBtn.disabled = true;
+    setWhy('');
     let pick = null;
     const p = document.createElement('div');
     p.className = 'slip';
@@ -406,6 +546,8 @@ export function startGalileo() {
     st.lock = 0;
     st.overlay = false;
     st.moved = false;
+    st.away = 0;
+    st.taughtTap = false;
     clearMoons();
     veil.classList.remove('on');
     ringEl.classList.remove('lock');
@@ -429,6 +571,7 @@ export function startGalileo() {
       setHint(t('cloudNone'));
       mainBtn.disabled = false;
       mainBtn.textContent = t('cloudRec');
+      setWhy('');
       renderOverlay();
       return;
     }
@@ -440,14 +583,20 @@ export function startGalileo() {
     st.phase = 'aim';
     setHint(t('aim'));
     renderOverlay();
-    aimFeedback();
+    feedback();
+    updateMain();
     startLoop();
   }
 
   renderLedger();
   beginNight();
 
-  const forceAim = () => { if (st.phase === 'aim') { st.moved = true; st.tx = -st.jx; st.ty = -st.jy; applyTransform(); looping = false; lockOn(); } };
+  const forceAim = () => {
+    if (st.phase === 'aim') {
+      st.moved = true; st.tx = -st.jx; st.ty = -st.jy; applyTransform();
+      st.lock = 1.2; looping = false; lockOn();
+    }
+  };
   APP.driver = {
     aim: forceAim,
     tap: (a) => { if (a.moon && !st.vis[a.moon] && st.phase === 'measure') showMoon(a.moon); tapMoon(a.moon || 'a'); },

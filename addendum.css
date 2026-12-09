@@ -194,8 +194,9 @@
 
 /* ====================================================== galileo aiming aid */
 /* QA P0: show the sky is draggable and whether Jupiter is getting closer. */
-.gx .sky { cursor: grab; }
+.gx .sky { cursor: grab; outline: none; }
 .gx .sky.grabbing { cursor: grabbing; }
+.gx .sky:focus-visible { outline: 1px solid rgba(226,192,122,.55); outline-offset: -3px; }
 .gx .aimhint {
   position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 4;
   display: flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
@@ -207,7 +208,56 @@
 .gx .aimhint .hand { animation: handpan 1.8s ease-in-out infinite; }
 @keyframes handpan { 0%,100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
 .gx .ring.near { border-color: rgba(226,192,122,.7); box-shadow: 0 0 22px rgba(226,192,122,.18) inset; }
+
+/* ================================== galileo: taps, arrow, disabled reason */
+/* QA P0: the judged radius is the drawn ring. The arrow appears on Jupiter only
+   after two moves made things worse. The moon keeps a small dot but a 46px target. */
+.gx .aimarrow {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: 0; z-index: 4;
+  opacity: 0; pointer-events: none; transition: opacity .25s;
+  border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+  border-left: 13px solid rgba(226,192,122,.92);
+  filter: drop-shadow(0 0 5px rgba(0,0,0,.75));
+}
+.gx .aimarrow.on { opacity: .95; }
+
+.gx .moon {
+  width: 46px; height: 46px; padding: 0; border: 0; background: none; border-radius: 50%;
+  display: grid; place-items: center; overflow: visible;
+}
+.gx .moon:before {
+  content: ""; width: 9px; height: 9px; border-radius: 50%;
+  background: #f7efd9;
+  box-shadow: 0 0 8px rgba(247,239,217,.9), 0 0 22px rgba(247,239,217,.35);
+  transition: transform .25s var(--ease), background .25s, box-shadow .25s;
+}
+.gx .moon:after { content: none; }
+.gx .moon.on { opacity: 1; }
+.gx .moon.slow { transition: opacity 3.6s ease-in; }
+.gx .moon.pulse:before { animation: mpulse 1.9s ease-out 3; }
+@keyframes mpulse {
+  0%   { box-shadow: 0 0 8px rgba(247,239,217,.9), 0 0 22px rgba(247,239,217,.35), 0 0 0 0 rgba(226,192,122,.55); }
+  70%  { box-shadow: 0 0 8px rgba(247,239,217,.9), 0 0 22px rgba(247,239,217,.35), 0 0 0 16px rgba(226,192,122,0); }
+  100% { box-shadow: 0 0 8px rgba(247,239,217,.9), 0 0 22px rgba(247,239,217,.35), 0 0 0 0 rgba(226,192,122,0); }
+}
+.gx .moon.ink:before {
+  background: var(--gold-2); box-shadow: 0 0 10px rgba(226,192,122,.85);
+  transform: scale(.72); animation: inkin .45s ease-out;
+}
+@keyframes inkin {
+  0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(226,192,122,.8); }
+  100% { transform: scale(.72); box-shadow: 0 0 0 20px rgba(226,192,122,0); }
+}
+
+.gx .why {
+  flex: 0 0 auto; min-height: 15px; text-align: center; padding: 8px 20px 0;
+  font: 400 10.5px/1.45 var(--sans); letter-spacing: .03em; color: rgba(238,226,201,.44);
+}
+.gx .footpad { padding: 8px 18px 16px; }
+
 @media (prefers-reduced-motion: reduce) {
   .gx .aimhint .hand { animation: none; }
   .hk .regok.on { animation: none; }
+  .gx .moon.pulse:before { animation: none; }
+  .gx .moon.ink:before { animation: none; }
 }
