@@ -1,22 +1,20 @@
 // 历史旅人 · History Traveler — historical data, scoring and a deterministic session
 // model of every episode (used by openmotion_game_simulate). The browser game imports
-// the night data, the scorers, the paper model, the Nightingale/Lovelace models and the daily code.
+// the night data, the scorers, the paper model, the Nightingale/Lovelace/Wright models
+// and the daily code.
 
 export const meta = { minPlayers: 1, maxPlayers: 1, tickRate: 30, serverTick: true };
 
-// Stable episode ids. The daily question rotates across these, in this order.
-export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun', 'nightingale', 'lovelace'];
+export const EPISODE_IDS = ['galileo', 'hokusai', 'zhangheng', 'cailun', 'nightingale', 'lovelace', 'wright'];
 
 export const config = {
-  timeLimit: 1800,            // ticks before an idle session closes (60 s at 30 tps)
-  wagerNight: 4,              // index of the night after which the player circles a guess
+  timeLimit: 1800,
+  wagerNight: 4,
   print: { offsetMax: 26 },
   paper: { budget: 12, slots: 10 },
   ward: { oil: 6, points: 8 },
 };
 
-// Positions in Jupiter diameters along the east–west line (negative = west).
-// A compressed, playable rearrangement of January 1610 — not a transcription of the notebook.
 export const GALILEO_NIGHTS = [
   { id: 'n1', label: '1610 · I · 7',  en: '7 Jan 1610',  cloudy: false, moons: [ { id: 'a', x: -3.00 }, { id: 'b', x: -1.90 }, { id: 'c', x: -1.05 } ] },
   { id: 'n2', label: '1610 · I · 8',  en: '8 Jan 1610',  cloudy: false, moons: [ { id: 'a', x: -2.35 }, { id: 'b', x: 1.25 }, { id: 'c', x: 2.55 } ] },
@@ -170,41 +168,276 @@ function nightInit() {
 }
 
 /* ------------------------------------------------------- Lovelace (1843) */
-// Not a craft and not a quiz: the player sequences punch-cards, traces how numbers
-// move between Store and Mill, finds the one mis-placed card by following a dependency
-// chain, makes the program loop, then imagines what else a machine could weave. Four
-// process metrics, no single score, and four non-ranked titles. The metrics and the
-// title function live here so lovelace.js and the simulator agree.
 
 export const LACE_IMAG = ['music', 'pattern', 'text'];
 
 function laceInit() {
   return {
-    corr: 0,          // total corrections made (debug fix + any loop brake)
-    misreads: 0,      // cards left in the wrong place
-    traceUsed: false, // located the bug by following the dependency chain, not guessing
-    loopOk: null,
-    imagKind: null,
-    imagExplored: 0,  // distinct imagination kinds tried
-    demoOk: null, arranged: null,
-    order: 40, trace: 35, debug: 35, imag: 30,
-    title: null,
+    corr: 0, misreads: 0, traceUsed: false, loopOk: null,
+    imagKind: null, imagExplored: 0, demoOk: null, arranged: null,
+    order: 40, trace: 35, debug: 35, imag: 30, title: null,
   };
 }
 
-// Four non-ranked titles, checked most-specific first.
 export function lovelaceTitle(l) {
-  if (l.imagExplored >= 2) return 'weaver';               // 符号织梦者
-  if (l.corr >= 2) return 'patient';                      // 耐心调试者
-  if (l.traceUsed && l.debug >= 48) return 'tracer';      // 齿轮追踪者
-  return 'arranger';                                      // 卡片编排者
+  if (l.imagExplored >= 2) return 'weaver';
+  if (l.corr >= 2) return 'patient';
+  if (l.traceUsed && l.debug >= 48) return 'tracer';
+  return 'arranger';
 }
 
 export function laceMetrics(l) {
+  return { order: clampS(l.order), trace: clampS(l.trace), debug: clampS(l.debug), imag: clampS(l.imag) };
+}
+
+/* --------------------------------------------------------- Wright (1903) */
+// One pure flight model, shared by wright.js (browser) and this file (simulator).
+// Angles are DEGREES throughout (pitch/aoa and roll), so the drawn attitude and the
+// judged thresholds use the same unit. Roll is a target-angle + damped-velocity model:
+// full stick reaches ~17 deg in 0.6 s and ~30 deg in 1.2 s, and eases back on release.
+
+export const WRIGHT = {
+  attempts: 4, repairParts: 6, daylight: 4,
+  winTime: 12,
+  floor: 0.14,
+  dt: 0.1,
+  maxT: 40,
+  rollDanger: 26,     // controlled roll limit (deg)
+  rollCrash: 55,      // wingtip strike threshold (deg)
+  history: { time: 12, distance: 120, fourth: 852 },
+};
+
+const wclamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Design choices -> handling numbers.
+export function wrightModel(d) {
+  const c = d.camber, e = d.elevatorTravel, w = d.wingWarp, p = d.propellerPitch, r = d.rudderLink || 2;
+  const reinforce = d.reinforcement ? 1 : 0;
   return {
-    order: clampS(l.order), trace: clampS(l.trace),
-    debug: clampS(l.debug), imag: clampS(l.imag),
+    trim: 6 - 0.4 * (c - 2),
+    pitchMax: 8 + 1.6 * (e - 2),
+    stallAoa: 12 - 1.0 * (c - 2),
+    pitchResp: 2.0 + 0.5 * (e - 2),
+    climbMax: 0.62 * (1 - 0.04 * reinforce),
+    maxRoll: 34 + 7 * (w - 2),
+    rollResponse: 3.0 + 0.8 * w,
+    rollDamp: 2.6 - 0.25 * w,
+    gustRoll: 18 + 4 * (w - 2),
+    thrust: (1.00 + 0.08 * (p - 2)) * (1 - 0.04 * reinforce),
+    coordination: 0.45 + r * 0.2,
+    reinforce,
   };
+}
+
+const GUST_TIMES = [[3.0], [3.5, 6.5], [4.0, 7.5], [2.5, 5.5, 8.5]];
+export function wrightNextGust(attempt, t) {
+  const times = GUST_TIMES[Math.min(attempt, 3)] || [];
+  let best = Infinity;
+  for (const g of times) { const d = g - t; if (d > 0 && d < best) best = d; }
+  return best;
+}
+
+export function wrightWind(seed, attempt, t) {
+  const sway = Math.sin((t + attempt * 1.7 + seed * 0.013) * 0.9) * 0.10;
+  const times = GUST_TIMES[Math.min(attempt, 3)] || [];
+  let gust = 0;
+  for (let i = 0; i < times.length; i++) {
+    const d = t - times[i];
+    if (d > -1.2 && d < 1.3) gust += Math.exp(-d * d * 3) * 0.42 * ((attempt + i) % 2 ? 1 : -1);
+  }
+  return { gust: sway + gust, upcoming: wrightNextGust(attempt, t) };
+}
+
+export function wrightInitFlight(design, attempt, seed) {
+  const m = wrightModel(design);
+  return {
+    t: 0, v: 1.10, alt: 0.07, vy: 0.22, pitch: m.trim, roll: 0, rollVel: 0, yawSlip: 0,
+    aoa: m.trim, stallT: 0, dist: 0, ctrlT: 0, maxAlt: 0.07, maxRoll: 0, maxAoa: m.trim,
+    maxYaw: 0, pio: 0, lastIp: 0, damage: 0, over: false, outcome: null,
+    tele: [], attempt, seed,
+  };
+}
+
+function wrightClassify(f, m) {
+  if (f.ctrlT >= WRIGHT.winTime) return 'flew';
+  if (f.maxAoa > m.stallAoa + 1) return 'stall';
+  if (f.maxRoll >= 40) return 'wingtip';
+  if (f.vy < -0.55) return 'hard';
+  return 'short';
+}
+
+// One physics step. input = { pitch:-1..1, roll:-1..1 } (pitch +1 = nose up).
+export function wrightStep(f, design, input, dt) {
+  if (f.over) return f;
+  const m = wrightModel(design);
+  const wind = wrightWind(f.seed, f.attempt, f.t);
+  const ip = wclamp((input && input.pitch) || 0, -1, 1);
+  const ir = wclamp((input && input.roll) || 0, -1, 1);
+
+  // --- pitch / angle of attack ---
+  f.aoa = m.trim + ip * m.pitchMax;
+  let targetClimb;
+  if (f.aoa > m.stallAoa) { f.stallT += dt; targetClimb = -0.55; }
+  else { f.stallT = Math.max(0, f.stallT - dt * 0.6); targetClimb = ip * m.climbMax; }
+  f.vy += (targetClimb - f.vy) * Math.min(1, m.pitchResp * dt);
+  f.vy *= 0.99;
+  f.alt += f.vy * dt;
+
+  // --- roll: target angle + damped velocity ---
+  const targetRoll = ir * m.maxRoll + wind.gust * m.gustRoll;
+  f.rollVel += (targetRoll - f.roll) * m.rollResponse * dt;
+  f.rollVel *= Math.exp(-m.rollDamp * dt);
+  f.roll += f.rollVel * dt;
+  f.roll = wclamp(f.roll, -72, 72);
+
+  // --- rudder linkage / adverse yaw ---
+  const adverse = ir * 0.65 * (1 - m.coordination);
+  f.yawSlip += adverse * dt;
+  f.yawSlip *= Math.exp(-(1.2 + m.coordination) * dt);
+
+  // --- speed: thrust eased, damage and sideslip drag ---
+  f.v += (m.thrust - 0.05 * f.damage - f.v) * Math.min(1, 0.8 * dt);
+  f.v -= Math.abs(f.yawSlip) * 0.35 * dt;
+  f.v = wclamp(f.v, 0.25, 1.9);
+  f.dist += f.v * dt * 12;
+
+  // --- pilot-induced oscillation ---
+  const sgn = ip > 0.25 ? 1 : ip < -0.25 ? -1 : 0;
+  if (sgn && f.lastIp && sgn !== f.lastIp) f.pio += 1;
+  if (sgn) f.lastIp = sgn;
+
+  f.t += dt;
+  f.maxAlt = Math.max(f.maxAlt, f.alt);
+  f.maxRoll = Math.max(f.maxRoll, Math.abs(f.roll));
+  f.maxAoa = Math.max(f.maxAoa, f.aoa);
+  f.maxYaw = Math.max(f.maxYaw, Math.abs(f.yawSlip));
+
+  const controlled = f.alt > WRIGHT.floor && f.stallT < 0.5 && Math.abs(f.roll) < WRIGHT.rollDanger;
+  if (controlled) f.ctrlT += dt;
+  else if (f.alt > WRIGHT.floor && f.stallT >= 0.5) f.ctrlT = Math.max(0, f.ctrlT - dt * 0.5);
+
+  if (f.tele.length < 400 && (f.tele.length === 0 || f.t - f.tele[f.tele.length - 1].t >= 0.1)) {
+    f.tele.push({ t: +f.t.toFixed(2), alt: +f.alt.toFixed(3), pitch: +f.aoa.toFixed(2), roll: +f.roll.toFixed(2), v: +f.v.toFixed(3), stall: f.stallT > 0.3 });
+  }
+
+  if (f.ctrlT >= WRIGHT.winTime) { f.over = true; f.outcome = 'flew'; }
+  else if (f.alt <= 0 && f.t > 0.3) {
+    f.over = true;
+    f.outcome = wrightClassify(f, m);
+    f.damage = Math.min(1, f.damage + (m.reinforce ? 0.05 : 0.09));
+  } else if (Math.abs(f.roll) >= WRIGHT.rollCrash) {
+    f.over = true; f.outcome = 'wingtip';
+    f.damage = Math.min(1, f.damage + (m.reinforce ? 0.06 : 0.13));
+  } else if (f.t >= WRIGHT.maxT) { f.over = true; f.outcome = wrightClassify(f, m); }
+  return f;
+}
+
+// Stabilising controller (autopilot and training hint).
+export function wrightAuto(f, design) {
+  const wind = wrightWind(f.seed, f.attempt, f.t);
+  const targetAlt = 0.72;
+  const ip = wclamp(1.1 * (targetAlt - f.alt) - 1.5 * f.vy, -1, 1);
+  const ir = wclamp(-f.roll * 0.06 - wind.gust * 0.35, -1, 1);
+  return { pitch: ip, roll: ir };
+}
+
+// Three diagnosis ids: the main cause, a real secondary, and a plausible-but-excluded
+// candidate the telemetry rules out. Never an unrelated fault.
+export function wrightDiagnose(f, design) {
+  const m = wrightModel(design);
+  const stall = f.outcome === 'stall' || f.maxAoa > m.stallAoa + 0.5;
+  const rollBad = f.maxRoll > 16 || f.outcome === 'wingtip';
+  const pioBad = f.pio >= 3;
+  const short = f.outcome === 'short' || f.maxAlt < 0.3;
+  const hard = f.outcome === 'hard';
+  const main = stall ? 'elevator' : rollBad ? 'warp' : hard ? 'approach' : short ? 'thrust' : pioBad ? 'pio' : 'elevator';
+  const pool = ['elevator', 'warp', 'pio', 'thrust', 'approach'].filter((x) => x !== main);
+  const evidence = { warp: rollBad, pio: pioBad, thrust: short, approach: hard, elevator: stall };
+  let secondary = null;
+  for (const id of pool) { if (evidence[id]) { secondary = id; break; } }
+  if (!secondary) secondary = pool[0];
+  const excluded = pool.find((id) => id !== secondary && !evidence[id]) || pool.find((id) => id !== secondary);
+  return [main, secondary, excluded].filter(Boolean).slice(0, 3);
+}
+
+export function wrightResult(f, design) {
+  const m = wrightModel(design || { camber: 2, elevatorTravel: 2, wingWarp: 2, propellerPitch: 2, rudderLink: 2, reinforcement: 0 });
+  return {
+    outcome: f.outcome,
+    controlledTime: +f.ctrlT.toFixed(2),
+    distance: Math.round(f.dist),
+    maxAlt: +f.maxAlt.toFixed(2),
+    maxRoll: Math.round(f.maxRoll),
+    maxAoa: +f.maxAoa.toFixed(1),
+    stallAoa: +m.stallAoa.toFixed(1),
+    maxYaw: +f.maxYaw.toFixed(2),
+    damage: +f.damage.toFixed(2),
+    pio: f.pio,
+    tele: f.tele.slice(),
+    won: f.outcome === 'flew' || f.ctrlT >= WRIGHT.winTime,
+  };
+}
+
+export const WRIGHT_MODS = ['trim_elevator', 'add_warp', 'reinforce', 'reprop', 'rudder'];
+
+export function wrightApplyMod(design, mod) {
+  const d = Object.assign({}, design);
+  if (mod === 'trim_elevator') d.elevatorTravel = wclamp(d.elevatorTravel - 1, 1, 3);
+  else if (mod === 'add_warp') d.wingWarp = wclamp(d.wingWarp + 1, 1, 3);
+  else if (mod === 'reinforce') d.reinforcement = 1;
+  else if (mod === 'reprop') d.propellerPitch = wclamp(d.propellerPitch + 1, 1, 3);
+  else if (mod === 'rudder') d.rudderLink = wclamp(d.rudderLink + 1, 1, 3);
+  return d;
+}
+
+export function wrightMedals(W) {
+  const m = [], b = W.best;
+  if (b.controlledTime >= 4) m.push('liftoff');
+  if (W.completed) m.push('twelve');
+  if (b.distance >= WRIGHT.history.fourth) m.push('eightfiftytwo');
+  if (W.completed && W.attempts.length <= 1) m.push('firsttry');
+  if (W.completed && (W.modCount || 0) === 0) m.push('nowood');
+  if (W.completed && (W.gentle !== false)) m.push('lighthand');
+  return m;
+}
+
+export function createDailyWindSeed(dateStr) {
+  let h = 0; const s = String(dateStr || '1903-12-17');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % 100000;
+}
+
+function wrightInit() {
+  return {
+    stage: 'intro', mode: 'story', seed: 19031217,
+    design: { camber: 2, elevatorTravel: 2, wingWarp: 2, propellerPitch: 2, rudderLink: 2, reinforcement: 0 },
+    resources: { attempts: WRIGHT.attempts, repairParts: WRIGHT.repairParts, daylight: WRIGHT.daylight },
+    tunnel: { samples: [], selected: null, tested: false },
+    flight: null, attempt: 0, modCount: 0, gentle: true,
+    attempts: [], diagnosis: [], diagnosisPick: null, trainingDone: false,
+    best: { controlledTime: 0, distance: 0, maxAlt: 0, outcome: null },
+    medals: [], completed: false, lastResult: null,
+  };
+}
+
+function wrightFinishFlight(state) {
+  const W = state.wright, f = W.flight;
+  const res = wrightResult(f, W.design);
+  W.attempts.push({ attempt: W.attempt, outcome: res.outcome, controlledTime: res.controlledTime, distance: res.distance, maxAlt: res.maxAlt, maxRoll: res.maxRoll, maxAoa: res.maxAoa, pio: res.pio });
+  W.lastResult = res;
+  W.diagnosis = wrightDiagnose(f, W.design);
+  if (f.maxAoa > wrightModel(W.design).stallAoa + 2 || f.maxRoll > 24) W.gentle = false;
+  if (res.controlledTime > W.best.controlledTime) W.best = { controlledTime: res.controlledTime, distance: res.distance, maxAlt: res.maxAlt, outcome: res.outcome };
+  else if (res.distance > W.best.distance) W.best.distance = res.distance;
+
+  if (res.won) {
+    if (W.mode === 'story') W.completed = true;
+    W.stage = 'result'; W.medals = wrightMedals(W);
+    state.score = Math.round(res.controlledTime * 10 + res.distance / 10);
+    state.result = 'win'; state.phase = 'win'; state.screen = 'wright';
+  } else {
+    W.stage = 'diagnosis';
+  }
 }
 
 export function dayNumber(dateStr) {
@@ -233,6 +466,7 @@ export function setup(ctx, players) {
     cai: { opened: false, recipe: null, ps: 0, over: 0, form: null, press: 0, timing: 0, boost: null, pulls: [], pick: null },
     nite: nightInit(),
     lace: laceInit(),
+    wright: wrightInit(),
     phase: 'playing', result: null, score: 0, tick: ctx.tick, startTick: ctx.tick,
   };
 }
@@ -243,8 +477,9 @@ export function validateAction(state, playerId, action, ctx) {
   if (state.result) return false;
   const g = state.episode === 'galileo', h = state.episode === 'hokusai', z = state.episode === 'zhangheng';
   const c = state.episode === 'cailun', nn = state.episode === 'nightingale', l = state.episode === 'lovelace';
+  const wr = state.episode === 'wright';
   const sc = state.screen;
-  const N = state.nite, L = state.lace;
+  const N = state.nite, L = state.lace, W = state.wright;
   switch (action.type) {
     case 'begin': return EPISODE_IDS.includes(action.episode);
     case 'aim': return g && sc === 'galileo' && !state.aimed;
@@ -308,6 +543,20 @@ export function validateAction(state, playerId, action, ctx) {
     case 'lImagine': return l && sc === 'l_imagine' && LACE_IMAG.includes(action.kind);
     case 'lProject': return l && sc === 'l_imagine' && !!L.imagKind;
     case 'lBind': return l && sc === 'l_sign';
+    case 'finish_intro': return wr && W.stage === 'intro';
+    case 'wind_test': return wr && W.stage === 'tunnel';
+    case 'select_airfoil': return wr && W.stage === 'tunnel';
+    case 'configure': return wr && W.stage === 'assembly';
+    case 'finish_training': return wr && W.stage === 'training';
+    case 'launch': return wr && W.stage === 'ready' && W.resources.attempts > 0;
+    case 'flight_input': return wr && W.stage === 'flight' && !!W.flight && !W.flight.over;
+    case 'finish_flight': return wr && W.stage === 'flight';
+    case 'diagnose': return wr && W.stage === 'diagnosis' && typeof action.cause === 'string';
+    case 'modify': return wr && W.stage === 'modify';
+    case 'continue': return wr && (W.stage === 'modify' || W.stage === 'diagnosis');
+    case 'restart_attempts': return wr && W.stage === 'result';
+    case 'free_flight': return wr && W.stage === 'result';
+    case 'home': return true;
     default: return false;
   }
 }
@@ -325,7 +574,7 @@ export function applyAction(state, playerId, action, ctx) {
     state.night += 1; state.aimed = false; state.tapped = [];
     state.screen = state.night >= GALILEO_NIGHTS.length ? 'judge' : 'galileo';
   };
-  const N = state.nite, L = state.lace;
+  const N = state.nite, L = state.lace, W = state.wright;
   switch (action.type) {
     case 'restart': return setup(ctx, [playerId]);
     case 'begin':
@@ -334,7 +583,8 @@ export function applyAction(state, playerId, action, ctx) {
         : action.episode === 'hokusai' ? 'register'
         : action.episode === 'zhangheng' ? 'level'
         : action.episode === 'cailun' ? 'opening'
-        : action.episode === 'nightingale' ? 'n_arrive' : 'l_weave';
+        : action.episode === 'nightingale' ? 'n_arrive'
+        : action.episode === 'wright' ? 'wright' : 'l_weave';
       break;
     case 'aim': state.aimed = true; break;
     case 'tap':
@@ -514,14 +764,14 @@ export function applyAction(state, playerId, action, ctx) {
       else { L.order = clampS(L.order - 6); L.misreads += 1; }
       state.screen = 'l_run';
       break;
-    case 'lRun': state.screen = 'l_debug'; break;   // the preset wrong write-target surfaces
+    case 'lRun': state.screen = 'l_debug'; break;
     case 'lDebug':
       L.corr += 1;
       if (action.trace) { L.traceUsed = true; L.trace = clampS(L.trace + 10); L.debug = clampS(L.debug + 15); }
       else { L.debug = clampS(L.debug + 3); }
       state.screen = 'l_loop';
       break;
-    case 'lBrake': L.corr += 1; break;              // stops a runaway loop; stays on the loop screen
+    case 'lBrake': L.corr += 1; break;
     case 'lLoop':
       L.loopOk = action.ok;
       if (action.ok) L.order = clampS(L.order + 8);
@@ -540,6 +790,88 @@ export function applyAction(state, playerId, action, ctx) {
       state.result = 'win'; state.phase = 'win'; state.screen = 'l_ending';
       break;
     }
+    /* ---------- Wright ---------- */
+    case 'finish_intro': W.stage = 'tunnel'; break;
+    case 'wind_test': {
+      const camber = wclamp(Math.round(action.camber || 2), 1, 3);
+      const angle = wclamp(Math.round(action.angle || 2), 1, 3);
+      if (W.tunnel.samples.length < 3) W.tunnel.samples.push({ id: 's' + (W.tunnel.samples.length + 1), camber, angle });
+      W.tunnel.tested = true;
+      break;
+    }
+    case 'select_airfoil': {
+      const s = W.tunnel.samples.find((x) => x.id === action.sampleId) || W.tunnel.samples[0] || { camber: 2 };
+      W.tunnel.selected = s.id || null;
+      W.design.camber = wclamp(s.camber || 2, 1, 3);
+      W.stage = 'assembly';
+      break;
+    }
+    case 'configure': {
+      const d = action.design || {};
+      ['camber', 'elevatorTravel', 'wingWarp', 'propellerPitch', 'rudderLink'].forEach((k) => {
+        if (Number.isFinite(d[k])) W.design[k] = wclamp(Math.round(d[k]), 1, 3);
+      });
+      if (d.reinforcement != null) W.design.reinforcement = d.reinforcement ? 1 : 0;
+      W.stage = 'training';
+      break;
+    }
+    case 'finish_training': W.trainingDone = true; W.stage = 'ready'; break;
+    case 'launch':
+      if (W.stage !== 'ready' || W.resources.attempts <= 0) break;
+      W.attempt += 1;
+      W.resources.attempts -= 1;
+      W.flight = wrightInitFlight(W.design, W.attempt - 1, W.seed);
+      W.stage = 'flight';
+      break;
+    case 'flight_input': {
+      const f = W.flight;
+      if (!f || f.over) break;
+      const dur = wclamp(Number.isFinite(action.duration) ? action.duration : WRIGHT.dt, 0.05, 1.0);
+      const steps = Math.max(1, Math.round(dur / WRIGHT.dt));
+      const input = { pitch: action.pitch, roll: action.roll };
+      for (let i = 0; i < steps && !f.over; i++) wrightStep(f, W.design, input, WRIGHT.dt);
+      if (f.over) wrightFinishFlight(state);
+      break;
+    }
+    case 'finish_flight': {
+      const f = W.flight;
+      if (f && !f.over) { f.over = true; f.outcome = f.ctrlT >= WRIGHT.winTime ? 'flew' : 'short'; }
+      if (f) wrightFinishFlight(state);
+      break;
+    }
+    case 'diagnose': W.diagnosisPick = action.cause; W.stage = 'modify'; break;
+    case 'modify':
+    case 'continue': {
+      if (W.stage === 'diagnosis') W.stage = 'modify';
+      if (action.type === 'modify' && WRIGHT_MODS.includes(action.modification) && W.resources.repairParts >= 2) {
+        W.design = wrightApplyMod(W.design, action.modification);
+        W.resources.repairParts -= 2;
+        W.modCount += 1;
+      }
+      if (W.resources.attempts > 0) W.stage = 'ready';
+      else {
+        W.stage = 'result';
+        W.medals = wrightMedals(W);
+        state.score = Math.round(W.best.controlledTime * 10 + W.best.distance / 10);
+        state.result = W.completed ? 'win' : 'loss';
+        state.phase = state.result; state.screen = 'wright';
+      }
+      break;
+    }
+    case 'restart_attempts':
+      W.resources.attempts = WRIGHT.attempts; W.resources.repairParts = WRIGHT.repairParts;
+      W.resources.daylight = WRIGHT.daylight; W.attempt = 0; W.attempts = [];
+      W.modCount = 0; W.gentle = true; W.diagnosis = []; W.diagnosisPick = null;
+      W.lastResult = null; W.flight = null; W.mode = 'story';
+      W.stage = 'ready'; state.result = null; state.phase = 'playing';
+      break;
+    case 'free_flight':
+      W.mode = 'free'; W.stage = 'ready'; W.resources.attempts = 1;
+      W.completed = false; W.attempt = 0; W.attempts = []; W.modCount = 0; W.diagnosis = [];
+      W.lastResult = null; W.flight = null;
+      state.result = null; state.phase = 'playing';
+      break;
+    case 'home': break;
     default: break;
   }
   return state;
@@ -618,6 +950,20 @@ export function pilot(state) {
     if (s === 'l_sign') return { type: 'lBind' };
     return null;
   }
+  if (state.episode === 'wright') {
+    const W = state.wright;
+    switch (W.stage) {
+      case 'intro': return { type: 'finish_intro' };
+      case 'tunnel': return W.tunnel.tested ? { type: 'select_airfoil', sampleId: (W.tunnel.samples[0] || {}).id } : { type: 'wind_test', camber: 2, angle: 2 };
+      case 'assembly': return { type: 'configure', design: { camber: 2, elevatorTravel: 2, wingWarp: 2, propellerPitch: 2 } };
+      case 'training': return { type: 'finish_training' };
+      case 'ready': return { type: 'launch' };
+      case 'flight': return Object.assign({ type: 'flight_input', duration: 0.3 }, wrightAuto(W.flight, W.design));
+      case 'diagnosis': return { type: 'diagnose', cause: (W.diagnosis && W.diagnosis[0]) || 'elevator' };
+      case 'modify': return { type: 'continue' };
+      default: return null;
+    }
+  }
   if (state.screen === 'register') return { type: 'register', offset: 0 };
   if (state.screen === 'blue') return { type: 'blue', value: 'bero' };
   if (state.screen === 'carve') return { type: 'carve', value: 'claw' };
@@ -645,5 +991,5 @@ export function referenceRoute(episode) {
 }
 
 export function summarize(state) {
-  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, nite: state.nite, lace: state.lace, score: state.score, tick: state.tick };
+  return { phase: state.result || state.phase, screen: state.screen, episode: state.episode, night: state.night, wager: state.wager, claim: state.claim, evidence: state.evidence, answer: state.answer, zhang: state.zhang, cai: state.cai, nite: state.nite, lace: state.lace, wright: state.wright, score: state.score, tick: state.tick };
 }

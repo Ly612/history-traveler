@@ -3,8 +3,6 @@
 // core.js calls window.__htProgress() after every screen mount. This module turns the
 // current screen id of the chapter that is open into a short, human line, and keeps it
 // in S.record so the home page's "continue journey" row can say where you stopped.
-// Nothing here affects gameplay: if a chapter's screen is unknown it falls back to a
-// plain step counter, and if no chapter is open the hook does nothing.
 
 import { S, save, APP } from './core.js';
 
@@ -29,6 +27,16 @@ const L = {
   n_data: { zh: '整理记录', en: 'sorting the records' },
   n_committee: { zh: '面对委员会', en: 'before the commission' },
   n_ending: { zh: '已呈报', en: 'presented' },
+  // wright — stages (APP.screen is set to wr_<stage>)
+  wr_intro: { zh: '旧滑翔机', en: 'the old glider' },
+  wr_tunnel: { zh: '风洞', en: 'the wind tunnel' },
+  wr_assembly: { zh: '装配', en: 'assembly' },
+  wr_training: { zh: '操控训练', en: 'control practice' },
+  wr_ready: { zh: '等待发射', en: 'on the rail' },
+  wr_flight: { zh: '试飞中', en: 'in flight' },
+  wr_diagnosis: { zh: '回放诊断', en: 'replay & diagnosis' },
+  wr_modification: { zh: '改装', en: 'rebuilding' },
+  wr_result: { zh: '当天结果', en: 'the day’s result' },
 };
 
 let steps = {};

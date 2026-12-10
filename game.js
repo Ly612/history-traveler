@@ -1,14 +1,10 @@
 // 历史旅人 · History Traveler — boot, home, archive, notebook.
-//
 // Navigation is a tiny hash router, so every chapter has a real, shareable URL:
 //   #/                 home
 //   #/chapters         archive (timeline by historical year)
 //   #/chapters/<slug>  the chapter itself; it also answers to its bare id, for old links
-// Back closes whatever is open before it leaves the site, and returning to the archive
-// restores the view, the filters and the scroll position you left it at.
-// The chapter list itself lives in episodes.js — this file only renders it.
 
-import { EPISODE_IDS } from './logic.js';
+import { EPISODE_IDS, createDailyWindSeed } from './logic.js';
 import { S, save, t, A, $, mount, showImage, APP, nav, IMG } from './core.js';
 import { playHero } from './heroart.js';
 import {
@@ -24,9 +20,6 @@ const DPR = () => Math.min(2, window.devicePixelRatio || 1);
 
 /* -------------------------------------------------------------- saved UI */
 
-// Archive state survives going into a chapter and coming back (the spec asks that the
-// filters, the view and the scroll position all be kept). It is deliberately not written
-// to localStorage: a fresh visit should start at the timeline.
 let arc = { view: 'timeline', era: '', region: '', theme: '', q: '', scroll: 0 };
 
 /* ------------------------------------------------------------ progress */
@@ -52,8 +45,6 @@ function ctaFor(ep) {
 
 /* ------------------------------------------------------------- artwork */
 
-// Every canvas is painted once, after it is in the DOM, at the size authored in the
-// markup, so a 200px drawing is never stretched over a 2× screen.
 function paintAll(root, selector) {
   root.querySelectorAll(selector).forEach((c) => {
     const ep = byEpisodeId(c.dataset.ep);
@@ -75,8 +66,6 @@ function goHome() {
   mount((el) => {
     el.className = 'screen home';
     el.innerHTML =
-      // The hero is pure artwork — no title or tagline over the drawing. The brand and
-      // the line sit in their own block beneath it.
       '<div class="hero">' +
         '<img id="heroimg" class="hero-bg" alt="">' +
         '<canvas id="heroart" class="hero-art"></canvas>' +
@@ -110,8 +99,6 @@ function goHome() {
 
     paintAll(el, 'canvas[data-ep]');
 
-    // The year ruler is drawn after layout, at the element's real CSS width × DPR, so
-    // the numerals are crisp instead of a small bitmap stretched across the shelf.
     const tl = $('#tlpre', el);
     if (tl) {
       const paint = () => { try { drawTimeline(tl, archiveOrder()); } catch (e) { /* decoration */ } };
@@ -175,8 +162,6 @@ function continueHTML(list) {
 }
 
 function recentHTML(list) {
-  // QA: name the ordering so “Recent” (by release) is not read as contradicting the
-  // timeline below it (by historical year).
   return '<div class="sec"><div class="sech"><span>' + pick('最近发布', 'RECENTLY RELEASED') + '</span>' +
       '<i>' + pick('按发布顺序', 'by release') + '</i></div>' +
     '<div class="sechint">' + pick('这里按发布先后；下方「按年代浏览」则是故事发生的年份。', 'Ordered by when each chapter shipped; the timeline below is ordered by when each story happened.') + '</div>' +
@@ -194,8 +179,6 @@ function tileHTML(ep) {
 
 /* ---------------------------------------------------- timeline preview */
 
-// One chronological ruler. It sizes itself to its container × DPR and draws at CSS
-// pixel scale, so the year numerals stay sharp at any width.
 function drawTimeline(canvas, order) {
   const cssW = Math.max(160, canvas.clientWidth || (canvas.parentNode && canvas.parentNode.clientWidth) || 300);
   const cssH = 52;
@@ -210,7 +193,6 @@ function drawTimeline(canvas, order) {
 
   const W = cssW, H = cssH;
   const n = order.length;
-  // evenly spaced nodes (QA: do not stretch by real year gaps — 1610→132 would tear open)
   const step = (W - 40) / Math.max(1, n - 1);
   const axisY = H * 0.66;
 
@@ -229,7 +211,7 @@ function drawTimeline(canvas, order) {
       x.strokeStyle = 'rgba(226,192,122,.5)'; x.lineWidth = 1;
       x.beginPath(); x.arc(px, axisY, 7, 0, 7); x.stroke();
     }
-    x.font = (e.isFeatured ? '700 ' : '600 ') + '12.5px ui-monospace,Georgia,serif';
+    x.font = (e.isFeatured ? '700 ' : '600 ') + '11.5px ui-monospace,Georgia,serif';
     x.fillStyle = e.isFeatured ? '#f6e6ba' : 'rgba(240,222,186,.92)';
     const label = e.yearNote === 'c.' ? 'c.' + e.historicalYear : String(e.historicalYear);
     x.fillText(label, px, axisY - 12);
@@ -389,20 +371,16 @@ function parseHash(h) {
   return { page: 'home' };
 }
 
-// Real route changes on native back/forward; a re-render without touching the URL otherwise.
 function setRoute(hash) {
   if (location.hash === hash) return false;
   try { location.hash = hash; } catch (e) { return false; }
   return true;
 }
 
-// True while a chapter is on screen (its own screens, not the shell's three).
 const inChapter = () => APP.screen !== 'home' && APP.screen !== 'chapters' && APP.screen !== 'album';
 
 function renderRoute() {
   const r = parseHash();
-  // The URL a chapter pushes is its own slug; that hashchange must not tear the chapter
-  // down and re-open it. Anything else (back to #/ or #/chapters) does close it.
   if (r.slug && inChapter()) {
     const ep = bySlug(r.slug);
     if (ep && APP.ep === ep.id) return;
@@ -418,8 +396,6 @@ function renderRoute() {
   }
 }
 
-// `fromRoute` = the URL already is the chapter's own (a direct link or a hash change);
-// in that case we must not push another history entry.
 function openEpisode(ep, from, fromRoute) {
   if (!ep) return;
   APP.from = from === 'chapters' ? 'chapters' : 'home';
@@ -434,8 +410,6 @@ function openEpisode(ep, from, fromRoute) {
   try { ep.start(); } catch (e) { /* the chapter owns its own boot errors */ }
 }
 
-// A chapter's own back button calls nav.home(). If we came in from the archive, go back
-// there (filters and scroll intact); otherwise go to the home page.
 nav.home = () => {
   const wasChapter = inChapter();
   const cameFromArchive = APP.from === 'chapters';
@@ -483,7 +457,7 @@ window.__omGame = {
     const out = [];
     const ok = (name, cond) => out.push({ name, pass: !!cond });
 
-    ok('six chapters are listed', TOTAL === 6);
+    ok('seven chapters are listed', TOTAL === 7);
     ok('chapter ids match the rotation list', TOTAL === EPISODE_IDS.length && EPISODES.every((e) => EPISODE_IDS.includes(e.id)));
     ok('slugs are unique', new Set(EPISODES.map((e) => e.slug)).size === TOTAL);
     ok('release order is unique', new Set(EPISODES.map((e) => e.releaseOrder)).size === TOTAL);
@@ -501,36 +475,42 @@ window.__omGame = {
     ok('every chapter has a region and an era', EPISODES.every((e) => REGIONS.some((r) => r.id === e.region) && ERAS.some((r) => r.id === e.era)));
 
     const f = featuredEpisode();
-    ok('featured is Lovelace (the newest release)', f.id === 'lovelace');
+    ok('featured is Wright (the newest release)', f.id === 'wright');
     ok('exactly one chapter is featured', EPISODES.filter((e) => e.isFeatured).length === 1);
 
     const rec = recentEpisodes(4);
     ok('home shows four recent chapters', rec.length === 4 && !rec.includes(f));
     ok('recent chapters are newest release first', rec.every((e, i) => i === 0 || rec[i - 1].releaseOrder > e.releaseOrder));
-    ok('featured + recent is five of six', new Set([f.id, ...rec.map((e) => e.id)]).size === 5 && archiveOrder().length === TOTAL);
+    ok('featured + recent is five of seven', new Set([f.id, ...rec.map((e) => e.id)]).size === 5 && archiveOrder().length === TOTAL);
 
     const a = archiveOrder();
     ok('archive is newest historical year first', a.every((e, i) => i === 0 || a[i - 1].historicalYear >= e.historicalYear));
-    ok('Nightingale, Lovelace, Hokusai is the archive head', a[0].id === 'nightingale' && a[1].id === 'lovelace' && a[2].id === 'hokusai');
+    ok('Wright, Nightingale, Lovelace is the archive head', a[0].id === 'wright' && a[1].id === 'nightingale' && a[2].id === 'lovelace');
     ok('archive ends at Cai Lun', a[TOTAL - 1].id === 'cailun');
-    ok('Lovelace sits in her real 1843 place', a.findIndex((e) => e.id === 'lovelace') === 1);
+    ok('Lovelace sits in her real 1843 place', a.findIndex((e) => e.id === 'lovelace') === 3);
 
     ok('filter: Europe keeps three chapters', filterEpisodes({ region: 'europe' }).length === 3);
+    ok('filter: Americas keeps only Wright', filterEpisodes({ region: 'americas' }).map((e) => e.id).join() === 'wright');
     ok('filter: ancient China keeps two chapters', filterEpisodes({ era: 'ancient', region: 'china' }).length === 2);
     ok('filter: medicine keeps only Nightingale', filterEpisodes({ theme: 'medicine' }).map((e) => e.id).join() === 'nightingale');
     ok('filters intersect', filterEpisodes({ era: 'modern', region: 'china' }).length === 0);
     ok('filters keep archive order', filterEpisodes({ region: 'europe' }).map((e) => e.id).join() === 'nightingale,lovelace,galileo');
     ok('search by name finds Lovelace', filterEpisodes({ q: '洛' }).some((e) => e.id === 'lovelace'));
+    ok('search by name finds Wright', filterEpisodes({ q: '莱特' }).some((e) => e.id === 'wright'));
     ok('search by year finds Galileo', filterEpisodes({ q: '1610' }).some((e) => e.id === 'galileo'));
+    ok('search by year finds Wright', filterEpisodes({ q: '1903' }).some((e) => e.id === 'wright'));
+    ok('search by place finds Wright', filterEpisodes({ q: 'Kitty Hawk' }).some((e) => e.id === 'wright'));
     ok('search by theme finds computing', filterEpisodes({ q: '计算' }).some((e) => e.id === 'lovelace'));
     ok('search matches nothing gracefully', filterEpisodes({ q: 'zzzz' }).length === 0);
 
     ok('parse: home', parseHash('#/').page === 'home' && parseHash('').page === 'home');
     ok('parse: archive', parseHash('#/chapters').page === 'chapters' && parseHash('#/chapters').slug === '');
     ok('parse: chapter', parseHash('#/chapters/ada-lovelace').slug === 'ada-lovelace');
+    ok('parse: wright route', parseHash('#/chapters/wright-brothers').slug === 'wright-brothers' && bySlug('wright-brothers').id === 'wright');
     ok('every slug parses to its chapter', EPISODES.every((e) => bySlug(parseHash(e.route).slug) === e));
     ok('old bare ids still resolve', EPISODES.every((e) => bySlug(e.id) === e));
     ok('default language is English before a choice', S.langSet ? true : S.lang === 'en');
+    ok('daily wind seed is deterministic', createDailyWindSeed('2026-12-09') === createDailyWindSeed('2026-12-09') && createDailyWindSeed('2026-12-09') !== createDailyWindSeed('2026-12-10'));
 
     try {
       let bad = 0;

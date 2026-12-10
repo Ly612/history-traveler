@@ -2,12 +2,7 @@
 //
 // One entry per chapter, and nothing else in the app hard-codes which chapters exist:
 // the home page, the archive, the timeline preview and the self-tests all read this file.
-// Adding a seventh chapter means adding an entry here (plus its module) — not editing markup.
-//
-// Ordering rules (from the episode spec):
-//   home featured   : the newest release that has isFeatured, else the newest release
-//   home recent     : release order, newest first, minus the featured one
-//   archive default : historical year, newest first; ties broken by release order
+// Adding a chapter means adding an entry here (plus its module) — not editing markup.
 
 import { startGalileo } from './galileo.js';
 import { startHokusai } from './hokusai.js';
@@ -15,6 +10,7 @@ import { startZhangHeng, zhangText, drawZhangThumb } from './zhangheng.js';
 import { startCaiLun, caiText, drawCaiThumb } from './cailun.js';
 import { startNightingale, nightText, drawNightThumb } from './nightingale.js';
 import { startLovelace, laceText, drawLaceThumb } from './lovelace.js';
+import { startWright, wrightText, drawWrightThumb } from './wright.js';
 import { t, S } from './core.js';
 
 const en = () => S.lang === 'en';
@@ -29,6 +25,7 @@ export const REGIONS = [
   { id: 'china', zh: '中国', en: 'China' },
   { id: 'japan', zh: '日本', en: 'Japan' },
   { id: 'europe', zh: '欧洲', en: 'Europe' },
+  { id: 'americas', zh: '美洲', en: 'Americas' },
 ];
 
 export const THEMES = [
@@ -45,9 +42,7 @@ export const eraName = (id) => nameOf(ERAS, id);
 export const regionName = (id) => nameOf(REGIONS, id);
 export const themeName = (id) => nameOf(THEMES, id);
 
-// Localised year label (QA: early-CE years should not read as a bare, ambiguous number).
-//   English : 1610        · 132 CE     · c. 105 CE
-//   Chinese : 1610 年     · 公元 132 年 · 约公元 105 年
+// Localised year label (early-CE years should not read as a bare, ambiguous number).
 const yr = (y, note) => {
   if (en()) return (note === 'c.' ? 'c. ' : '') + (y >= 1000 ? '' + y : y + ' CE');
   if (y >= 1000) return (note === 'c.' ? '约 ' : '') + y + ' 年';
@@ -82,8 +77,6 @@ function drawHokusaiThumb(c) { HTArt.drawGlyph(c, { blue: 'bero', claw: 'claw' }
 
 /* ------------------------------------------------------- catalogue */
 
-// `draw(canvas)` — every draughtsman renders at whatever canvas size it is handed,
-// so the same art serves a 240px featured thumb, a 200px grid tile and a 118px row dot.
 const raw = [
   {
     id: 'galileo', slug: 'galileo', releaseOrder: 1,
@@ -151,17 +144,26 @@ const raw = [
     kicker: 'LONDON · 1843',
     draw: (c) => drawLaceThumb(c), start: () => startLovelace(),
   },
+  {
+    id: 'wright', slug: 'wright-brothers', releaseOrder: 7,
+    historicalYear: 1903, yearNote: '',
+    era: 'modern', region: 'americas', themes: ['computing', 'science'],
+    duration: 11,
+    title: () => wrightText('title'), sub: () => wrightText('sub'),
+    person: { zh: '莱特兄弟', en: 'Wright Brothers' },
+    personNote: { zh: '十二秒', en: 'Twelve seconds' },
+    kicker: 'KITTY HAWK · 1903',
+    draw: (c) => drawWrightThumb(c), start: () => startWright(),
+  },
 ];
 
-// The featured (pinned) chapter. Set `isFeatured: true` on the one entry to promote it;
-// everything else falls back to the most recently released chapter.
-const FEATURED_ID = 'lovelace';
+// The featured (pinned) chapter.
+const FEATURED_ID = 'wright';
 
 export const EPISODES = raw.map((e) => ({
   ...e,
   route: '#/chapters/' + e.slug,
   isFeatured: e.id === FEATURED_ID,
-  // convenience: person / note in the current language
   get personName() { return en() ? e.person.en : e.person.zh; },
   get note() { return en() ? e.personNote.en : e.personNote.zh; },
   yearText() { return yr(e.historicalYear, e.yearNote); },
@@ -170,11 +172,9 @@ export const EPISODES = raw.map((e) => ({
 export const bySlug = (slug) => EPISODES.find((e) => e.slug === slug) || EPISODES.find((e) => e.id === slug);
 export const byEpisodeId = (id) => EPISODES.find((e) => e.id === id);
 
-// Newest historical year first; equal years fall back to newest release first.
 export const archiveOrder = () => EPISODES.slice().sort((a, b) =>
   b.historicalYear - a.historicalYear || b.releaseOrder - a.releaseOrder);
 
-// Newest release first.
 export const releaseOrder = () => EPISODES.slice().sort((a, b) => b.releaseOrder - a.releaseOrder);
 
 export function featuredEpisode() {
@@ -188,8 +188,6 @@ export function recentEpisodes(n) {
 
 /* --------------------------------------------- filtering + searching */
 
-// `f` = { era, region, theme, q }. Filters intersect; query matches person, title,
-// subtitle, year and the (localised) era / region / theme names.
 export function filterEpisodes(f) {
   const q = (f && f.q ? f.q : '').trim().toLowerCase();
   return archiveOrder().filter((e) => {
